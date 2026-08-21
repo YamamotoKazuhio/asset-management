@@ -14,38 +14,159 @@ use Illuminate\Support\Facades\DB;
 class ServerNwDistributionController extends Controller
 {
     /**
-     * 割り当てられたハードウェアおよびネットワーク機器のリソース情報をリセットする共通プライベートメソッド
+     * 該当の申請が「撤去・返却」に該当するかどうかを総合的に判定するヘルパーメソッド
+     */
+    private function isRemovalRequest($assignmentModel, $statusInput = null)
+    {
+        $data = $assignmentModel->applicant_info ?? [];
+        
+        $columnType = strtolower(trim($assignmentModel->request_type ?? $assignmentModel->type ?? ''));
+        $jsonType = strtolower(trim($data['request_type'] ?? $data['type'] ?? ''));
+        $columnCategory = strtolower(trim($assignmentModel->category ?? ''));
+        $jsonCategory = strtolower(trim($data['category'] ?? ''));
+        $statusRaw = strtolower(trim($statusInput ?? $assignmentModel->status ?? ''));
+
+        // カラムとJSONの全情報を結合してキーワードが含まれているか判定する
+        $combinedText = "{$columnType} {$jsonType} {$columnCategory} {$jsonCategory} {$statusRaw}";
+
+        return str_contains($combinedText, '撤去') 
+            || str_contains($combinedText, '返却')
+            || str_contains($combinedText, 'return') 
+            || str_contains($combinedText, 'remove')
+            || in_array($statusRaw, ['return_pending', '撤去完了']);
+    }
+
+    /**
+     * 割り当てられたハードウェアおよびネットワーク機器のリソース情報を反映する共通プライベートメソッド（新設・設置用）
+     */
+    private function applyAssignedResources($assignmentModel)
+    {
+        $user = $assignmentModel->user;
+        $applicantInfo = $assignmentModel->applicant_info ?? [];
+
+        $employeeNumber = $user?->employee_number 
+            ?? $applicantInfo['employee_number'] 
+            ?? '-';
+
+        $userName = $user?->name 
+            ?? $applicantInfo['user_name'] 
+            ?? $applicantInfo['name'] 
+            ?? '-';
+
+        $department = $user?->department 
+            ?? $applicantInfo['department'] 
+            ?? '-';
+
+        $location = $applicantInfo['location'] 
+            ?? $assignmentModel->location 
+            ?? '-';
+
+        $hardwareId = $assignmentModel->hardware_id ?? $applicantInfo['hardware_id'] ?? null;
+        $managementNumber = $applicantInfo['management_number'] 
+            ?? $applicantInfo['managementNumber'] 
+            ?? ($assignmentModel->hardware?->management_number ?? null);
+
+        // ハードウェアの更新（DBファサードで確実に実行）
+        $hardwareQuery = null;
+        if ($hardwareId) {
+            $hardwareQuery = DB::table('hardwares')->where('id', $hardwareId);
+        } elseif ($managementNumber) {
+            $hardwareQuery = DB::table('hardwares')->where('management_number', $managementNumber);
+        }
+
+        $productName = '-';
+        if ($hardwareQuery) {
+            $hwRecord = $hardwareQuery->first();
+            if ($hwRecord) {
+                $productName = $hwRecord->product_name ?? '-';
+                $hardwareQuery->update([
+                    'status'          => '運用中',
+                    'user_id'         => $assignmentModel->user_id ?? null,
+                    'applicant_name'  => $userName,
+                    'employee_number' => $employeeNumber,
+                    'department'      => $department,
+                    'location'        => $location,
+                    'updated_at'      => now(),
+                ]);
+            }
+        }
+
+        // ネットワーク機器（IPアドレス）の特定と更新
+        $ipId = $assignmentModel->ip_id ?? $applicantInfo['ip_id'] ?? $applicantInfo['network_device_id'] ?? null;
+        $targetMgmtNum = $managementNumber;
+
+        $networkQuery = null;
+        if ($ipId) {
+            $networkQuery = DB::table('network_devices')->where('id', $ipId);
+        } elseif ($targetMgmtNum) {
+            $networkQuery = DB::table('network_devices')->where('management_number', $targetMgmtNum);
+        }
+
+        if ($networkQuery && $networkQuery->exists()) {
+            $netRecord = $networkQuery->first();
+            $networkQuery->update([
+                'management_number' => $targetMgmtNum !== '-' ? $targetMgmtNum : ($netRecord->management_number ?? '-'),
+                'product_name'      => $productName !== '-' ? $productName : ($netRecord->product_name ?? '-'),
+                'applicant_name'    => $userName,
+                'employee_number'   => $employeeNumber,
+                'department'        => $department,
+                'location'          => $location !== '-' ? $location : ($netRecord->location ?? '-'),
+                'updated_at'        => now(),
+            ]);
+        }
+    }
+
+    /**
+     * 割り当てられたハードウェアおよびネットワーク機器のリソース情報をリセットする共通プライベートメソッド（撤去・削除用）
      */
     private function resetAssignedResources($assignmentModel)
     {
-        $hardware = $assignmentModel->hardware ?? ($assignmentModel->hardware_id ? Hardware::find($assignmentModel->hardware_id) : null);
-        $managementNumber = $hardware?->management_number ?? ($assignmentModel->applicant_info['management_number'] ?? null);
+        $applicantInfo = $assignmentModel->applicant_info ?? [];
 
-        if ($hardware) {
-            $hardware->update([
+        $hardwareId = $assignmentModel->hardware_id ?? $applicantInfo['hardware_id'] ?? null;
+        $managementNumber = $applicantInfo['management_number'] 
+            ?? $applicantInfo['managementNumber'] 
+            ?? ($assignmentModel->hardware?->management_number ?? null);
+
+        // ハードウェア側の情報をリセット
+        $hardwareQuery = null;
+        if ($hardwareId) {
+            $hardwareQuery = DB::table('hardwares')->where('id', $hardwareId);
+        } elseif ($managementNumber) {
+            $hardwareQuery = DB::table('hardwares')->where('management_number', $managementNumber);
+        }
+
+        if ($hardwareQuery && $hardwareQuery->exists()) {
+            $hardwareQuery->update([
                 'status'          => '未設置',
+                'user_id'         => null,
                 'applicant_name'  => '-',
                 'employee_number' => '-',
                 'department'      => '-',
                 'location'        => '-',
+                'updated_at'      => now(),
             ]);
         }
 
-        $networkDevice = null;
-        if ($assignmentModel->ip_id) {
-            $networkDevice = NetworkDevice::find($assignmentModel->ip_id);
+        // ネットワーク機器（IPアドレス）側の情報をリセット
+        $ipId = $assignmentModel->ip_id ?? $applicantInfo['ip_id'] ?? $applicantInfo['network_device_id'] ?? null;
+        
+        $networkQuery = null;
+        if ($ipId) {
+            $networkQuery = DB::table('network_devices')->where('id', $ipId);
         } elseif ($managementNumber) {
-            $networkDevice = NetworkDevice::where('management_number', $managementNumber)->first();
+            $networkQuery = DB::table('network_devices')->where('management_number', $managementNumber);
         }
 
-        if ($networkDevice) {
-            $networkDevice->update([
+        if ($networkQuery && $networkQuery->exists()) {
+            $networkQuery->update([
                 'management_number' => '-',
                 'product_name'      => '-',
                 'applicant_name'    => '-',
                 'employee_number'   => '-',
                 'department'        => '-',
                 'location'          => '-',
+                'updated_at'        => now(),
             ]);
         }
     }
@@ -55,19 +176,17 @@ class ServerNwDistributionController extends Controller
      */
     public function index(Request $request)
     {
-        $assignments = HardwareAssignment::with(['hardware', 'user'])
+        $assignments = HardwareAssignment::with(['hardware', 'user', 'networkDevice'])
             ->latest()
             ->get()
             ->filter(function ($assignment) {
                 $category = $assignment->applicant_info['category'] ?? null;
-                // カテゴリの判定
                 if (!in_array($category, ['server', 'network'])) {
                     return false;
                 }
 
-                // ステータスが「対応完了」や「完了」のものは一覧に表示しないように除外する
                 $status = trim((string)$assignment->status);
-                if (in_array($status, ['対応完了', '完了', '作業完了', 'completed'])) {
+                if (in_array($status, ['対応完了', '完了', '作業完了', 'completed', '撤去完了'])) {
                     return false;
                 }
 
@@ -77,7 +196,6 @@ class ServerNwDistributionController extends Controller
         $availableIps = NetworkDevice::all();
         $ipMap = $availableIps->keyBy('id');
 
-        // ステータスが「未設置」かつ管理番号の先頭が「SV」のサーバー機器のみを取得
         $waitingHardwares = Hardware::where('status', '未設置')
             ->where('management_number', 'LIKE', 'SV%')
             ->get();
@@ -85,37 +203,21 @@ class ServerNwDistributionController extends Controller
         $formattedAssignments = $assignments->values()->map(function ($assignment) use ($ipMap, $availableIps) {
             $data = $assignment->applicant_info ?? [];
             
-            $rawType = $data['request_type'] ?? $data['type'] ?? $assignment->type ?? '';
-            $rawCategory = $data['category'] ?? $assignment->category ?? '';
             $statusRaw = trim((string)$assignment->status);
-            
-            $isOriginalRemoval = str_contains($rawType, '撤去') 
-                    || str_contains($rawType, '返却')
-                    || str_contains($rawCategory, '撤去') 
-                    || str_contains($rawCategory, '返却');
-
-            $isRemoval = $isOriginalRemoval
-                    || str_contains($statusRaw, '撤去') 
-                    || str_contains($statusRaw, '返却')
-                    || str_contains($statusRaw, '撤去完了')
-                    || str_contains(strtolower($statusRaw), 'return')
-                    || str_contains(strtolower($statusRaw), 'remove')
-                    || in_array($statusRaw, ['return_pending', '撤去完了']);
+            $isRemoval = $this->isRemovalRequest($assignment, $statusRaw);
 
             $displayType = $isRemoval ? '撤去申請' : '設置・申請';
 
-            $isReturnStatus = $isRemoval || $isOriginalRemoval || str_contains(strtolower($statusRaw), 'return') || str_contains($statusRaw, '返却');
-            
             $statusLabel = match ($statusRaw) {
                 'pending', '申請受領待ち' => '申請受領待ち',
                 'processing', '対応中' => '対応中',
                 'approval_pending', '承認待ち' => '承認待ち',
                 'completed', '完了', '作業完了' => '完了',
-                'return_pending', '返却申請中' => $isReturnStatus ? '撤去申請中' : '返却申請中',
+                'return_pending', '返却申請中' => $isRemoval ? '撤去申請中' : '返却申請中',
                 default => $statusRaw !== '' ? $statusRaw : '申請受領待ち',
             };
 
-            if ($isReturnStatus && !in_array($statusRaw, ['completed', '完了', '作業完了', '撤去完了'])) {
+            if ($isRemoval && !in_array($statusRaw, ['completed', '完了', '作業完了', '撤去完了'])) {
                 $statusLabel = '撤去申請中';
             }
 
@@ -131,7 +233,7 @@ class ServerNwDistributionController extends Controller
             return [
                 'id' => $assignment->id,
                 'type' => $displayType,
-                'is_removal' => $isReturnStatus,
+                'is_removal' => $isRemoval,
                 'employee_number' => $assignment->user?->employee_number ?? '-',
                 'category' => $data['category'] ?? '-',
                 'management_number' => $data['management_number'] ?? $assignment->hardware?->management_number ?? '-',
@@ -160,7 +262,7 @@ class ServerNwDistributionController extends Controller
      */
     public function showAssignForm($id)
     {
-        $assignment = HardwareAssignment::with(['hardware', 'user'])->findOrFail($id);
+        $assignment = HardwareAssignment::with(['hardware', 'user', 'networkDevice'])->findOrFail($id);
         
         $availableIps = NetworkDevice::where('category', 'server')
             ->orWhere('category', 'LIKE', '%server%')
@@ -193,17 +295,11 @@ class ServerNwDistributionController extends Controller
         ]);
     }
 
-    /**
-     * サーバー・ネットワーク機器の配布・返却処理 ＆ IPアドレス・ハードウェア紐付け処理
-     */
     public function processAssignment(Request $request, $id)
     {
         return $this->processServerNw($request, $id);
     }
 
-    /**
-     * サーバー・ネットワーク機器の配布・返却処理 ＆ IPアドレス・ハードウェア紐付け処理
-     */
     public function processServerNw(Request $request, $id)
     {
         $validated = $request->validate([
@@ -220,30 +316,7 @@ class ServerNwDistributionController extends Controller
         DB::beginTransaction();
         try {
             $assignment = HardwareAssignment::with('user')->findOrFail($id);
-            $user = $assignment->user;
-            $applicantInfo = $assignment->applicant_info ?? [];
             
-            $employeeNumber = $request->input('employee_number') 
-                ?? $user?->employee_number 
-                ?? $applicantInfo['employee_number'] 
-                ?? '-';
-
-            $userName = $request->input('applicant_name') 
-                ?? $user?->name 
-                ?? $applicantInfo['user_name'] 
-                ?? $applicantInfo['name'] 
-                ?? '-';
-
-            $department = $request->input('department') 
-                ?? $user?->department 
-                ?? $applicantInfo['department'] 
-                ?? '-';
-
-            $location = $request->input('location') 
-                ?? $applicantInfo['location'] 
-                ?? $assignment->location 
-                ?? '-';
-
             $assignment->update([
                 'status' => $validated['status'] ?? '対応中',
                 'ip_id' => $validated['ip_id'],
@@ -251,28 +324,7 @@ class ServerNwDistributionController extends Controller
                 'hardware_id' => $validated['hardware_id'],
             ]);
 
-            $hardware = Hardware::find($validated['hardware_id']);
-
-            $networkDevice = NetworkDevice::findOrFail($validated['ip_id']);
-            $networkDevice->update([
-                'management_number' => $hardware?->management_number ?? '-',
-                'product_name'      => $hardware?->product_name ?? '-',
-                'applicant_name'    => $userName,
-                'employee_number'   => $employeeNumber,
-                'department'        => $department,
-                'location'          => $location !== '-' ? $location : ($networkDevice->location ?? '-'),
-            ]);
-
-            if (!empty($validated['hardware_id'])) {
-                Hardware::where('id', $validated['hardware_id'])->update([
-                    'status'          => '運用中',
-                    'user_id'         => $assignment->user_id ?? null,
-                    'applicant_name'  => $userName,
-                    'employee_number' => $employeeNumber,
-                    'department'      => $department,
-                    'location'        => $location,
-                ]);
-            }
+            $this->applyAssignedResources($assignment);
 
             DB::commit();
             return redirect()->route('admin.distributions.server-nw.index')->with('message', 'IPアドレスおよびハードウェアの紐付けと処理が完了しました。');
@@ -282,12 +334,9 @@ class ServerNwDistributionController extends Controller
         }
     }
 
-    /**
-     * サーバー・ネットワーク機器の申請専用編集画面を表示
-     */
     public function editServerNw($id)
     {
-        $assignment = HardwareAssignment::with(['hardware', 'user'])->findOrFail($id);
+        $assignment = HardwareAssignment::with(['hardware', 'user', 'networkDevice'])->findOrFail($id);
         
         $availableIps = NetworkDevice::all();
         $waitingHardwares = Hardware::where('status', '未設置')
@@ -303,9 +352,6 @@ class ServerNwDistributionController extends Controller
         ]);
     }
 
-    /**
-     * サーバー・ネットワーク機器の申請内容を更新
-     */
     public function updateServerNw(Request $request, $id)
     {
         $assignment = HardwareAssignment::findOrFail($id);
@@ -328,20 +374,21 @@ class ServerNwDistributionController extends Controller
             ->with('message', '申請内容を更新しました。');
     }
     
-    /**
-     * サーバー新設の「承認待ち」から「完了」へ移行し、データ追加を行う処理
-     */
     public function completeServerNw(Request $request, $id)
     {
         DB::beginTransaction();
         try {
-            $assignment = HardwareAssignment::with(['hardware', 'user'])->findOrFail($id);
+            $assignment = HardwareAssignment::with(['hardware', 'user', 'networkDevice'])->findOrFail($id);
             
             $assignment->update([
                 'status' => '完了'
             ]);
 
-            $this->resetAssignedResources($assignment);
+            if ($this->isRemovalRequest($assignment)) {
+                $this->resetAssignedResources($assignment);
+            } else {
+                $this->applyAssignedResources($assignment);
+            }
 
             DB::commit();
             return redirect()->back()->with('message', 'サーバー設置申請を完了し、ステータスを更新しました。');
@@ -365,10 +412,14 @@ class ServerNwDistributionController extends Controller
     {
         DB::beginTransaction();
         try {
-            $assignment = HardwareAssignment::with(['hardware'])->findOrFail($id);
+            $assignment = HardwareAssignment::with(['hardware', 'networkDevice'])->findOrFail($id);
             $assignment->update(['status' => '対応完了']);
 
-            $this->resetAssignedResources($assignment);
+            if ($this->isRemovalRequest($assignment)) {
+                $this->resetAssignedResources($assignment);
+            } else {
+                $this->applyAssignedResources($assignment);
+            }
 
             DB::commit();
             return redirect()->back()->with('message', 'ステータスを対応完了に変更しました。');
@@ -380,15 +431,26 @@ class ServerNwDistributionController extends Controller
 
     public function updateStatus(Request $request, $assignment)
     {
-        $assignmentModel = HardwareAssignment::with(['hardware'])->findOrFail($assignment);
-        $newStatus = $request->input('status', '完了');
-        $assignmentModel->update(['status' => $newStatus]);
+        DB::beginTransaction();
+        try {
+            $assignmentModel = HardwareAssignment::with(['hardware', 'networkDevice'])->findOrFail($assignment);
+            $newStatus = $request->input('status', '完了');
+            $assignmentModel->update(['status' => $newStatus]);
 
-        if (in_array($newStatus, ['完了', '対応完了', '作業完了'])) {
-            $this->resetAssignedResources($assignmentModel);
+            if (in_array($newStatus, ['完了', '対応完了', '作業完了', '撤去完了'])) {
+                if ($this->isRemovalRequest($assignmentModel, $newStatus)) {
+                    $this->resetAssignedResources($assignmentModel);
+                } else {
+                    $this->applyAssignedResources($assignmentModel);
+                }
+            }
+
+            DB::commit();
+            return redirect()->back()->with('message', 'ステータスを更新しました。');
+        } catch (\Exception $e) {
+            DB::rollBack();
+            return redirect()->back()->withErrors(['error' => '処理中にエラーが発生しました: ' . $e->getMessage()]);
         }
-
-        return redirect()->back()->with('message', 'ステータスを更新しました。');
     }
 
     public function update(Request $request, $assignment)
@@ -410,7 +472,7 @@ class ServerNwDistributionController extends Controller
     {
         DB::beginTransaction();
         try {
-            $assignmentModel = HardwareAssignment::with(['hardware'])->findOrFail($assignment);
+            $assignmentModel = HardwareAssignment::with(['hardware', 'networkDevice'])->findOrFail($assignment);
             
             $this->resetAssignedResources($assignmentModel);
 
@@ -420,11 +482,39 @@ class ServerNwDistributionController extends Controller
             return redirect()->back()->with('message', '申請レコードを削除しました。');
         } catch (\Exception $e) {
             DB::rollBack();
-            return redirect()->back()->withErrors(['error' => '削除中にエラーが発生しました: ' . $e->getMessage()]);
+            return redirect()->back()->withErrors(['error' => '処理中にエラーが発生しました: ' . $e->getMessage()]);
         }
     }
 
-    public function approveReturn(Request $request, $id) { return redirect()->back(); }
-    public function completeReturn(Request $request, $id) { return redirect()->back(); }
-    public function finalizeReturn($id) { return redirect()->back(); }
+    /**
+     * 撤去申請の「内容を削除して完了する」などの専用エンドポイント用
+     */
+    public function finalizeReturn($id)
+    {
+        DB::beginTransaction();
+        try {
+            $assignmentModel = HardwareAssignment::with(['hardware', 'networkDevice'])->findOrFail($id);
+            
+            $assignmentModel->update(['status' => '撤去完了']);
+            
+            // 撤去完了時はハードウェアとIPアドレスの割当情報を直接DBでクリア
+            $this->resetAssignedResources($assignmentModel);
+
+            DB::commit();
+            return redirect()->back()->with('message', '撤去申請の対象機器情報を消去し、完了扱いにしました。');
+        } catch (\Exception $e) {
+            DB::rollBack();
+            return redirect()->back()->withErrors(['error' => '処理中にエラーが発生しました: ' . $e->getMessage()]);
+        }
+    }
+
+    public function approveReturn(Request $request, $id) 
+    { 
+        return redirect()->back(); 
+    }
+
+    public function completeReturn(Request $request, $id) 
+    { 
+        return $this->finalizeReturn($id); 
+    }
 }

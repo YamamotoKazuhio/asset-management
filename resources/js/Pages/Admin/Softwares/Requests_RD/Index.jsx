@@ -32,9 +32,12 @@ export default function Index({ auth, registerRequests = [], disposeRequests = [
             <div className="py-12 max-w-7xl mx-auto sm:px-6 lg:px-8">
                 <h1 className="text-2xl font-bold mb-6">ソフトウェア登録・滅却申請管理</h1>
                 
-                <div className="mb-6">
+                <div className="mb-6 flex justify-between items-center">
                     <Link href={route('admin.dashboard.management')} className="text-indigo-600 hover:text-indigo-900 underline">
                         管理者の管理項目へ戻る
+                    </Link>
+                    <Link href={route('admin.software-rd-requests.history')} className="bg-indigo-600 text-white px-4 py-2 rounded hover:bg-indigo-700 text-sm">
+                        履歴一覧
                     </Link>
                 </div>
 
@@ -97,7 +100,7 @@ export default function Index({ auth, registerRequests = [], disposeRequests = [
                                         )}
 
                                         <Link href={route('admin.software-rd-requests.detail', item.id)} className="text-gray-600 hover:underline">詳細</Link>
-                                        <button onClick={() => { if(confirm('削除しますか？')) router.delete(route('admin.software-rd-requests.destroy', item.id)); }} className="text-red-600 hover:underline">削除</button>
+                                        <button onClick={() => { if(confirm('完了しますか？')) router.delete(route('admin.software-rd-requests.destroy', item.id)); }} className="text-red-600 hover:underline">完了</button>
                                     </td>
                                 </tr>
                             ))}

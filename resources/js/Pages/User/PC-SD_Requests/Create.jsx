@@ -2,7 +2,7 @@ import React from "react";
 import AuthenticatedLayout from "@/Layouts/AuthenticatedLayout";
 import { Head, useForm, Link } from "@inertiajs/react";
 
-export default function Create({ auth, users }) {
+export default function Create({ auth, users, isAdmin }) {
     const { data, setData, post, processing, errors } = useForm({
         category: "",
         department: "",
@@ -17,8 +17,7 @@ export default function Create({ auth, users }) {
     };
 
     return (
-        <AuthenticatedLayout
-            user={auth.user}>
+        <AuthenticatedLayout user={auth.user}>
             <Head title="PC-SmartDevice配布申請" />
             <div className="py-12 max-w-4xl mx-auto sm:px-6 lg:px-8">
                 <h1 className="text-2xl font-bold mb-6">PC／スマートデバイス配布申請</h1>
@@ -46,24 +45,26 @@ export default function Create({ auth, users }) {
                             </select>
                         </div>
 
-                        {/* ユーザー選択 */}
-                        <div className="mb-4">
-                            <label className="block text-sm font-medium text-gray-700">対象ユーザー</label>
-                            <select
-                                className="mt-1 block w-full border-gray-300 rounded-md shadow-sm"
-                                value={data.user_id}
-                                onChange={(e) => setData("user_id", e.target.value)}
-                                required
-                            >
-                                <option value="">社員を選択してください</option>
-                                {users.map((u) => (
-                                    <option key={u.id} value={u.id}>
-                                        {u.name} (社員番号: {u.employee_number || "未設定"})
-                                    </option>
-                                ))}
-                            </select>
-                            {errors.user_id && <div className="text-red-500 text-sm mt-1">{errors.user_id}</div>}
-                        </div>
+                        {/* 対象ユーザー選択（管理者の場合のみ表示） */}
+                        {isAdmin && (
+                            <div className="mb-4">
+                                <label className="block text-sm font-medium text-gray-700">対象ユーザー</label>
+                                <select
+                                    className="mt-1 block w-full border-gray-300 rounded-md shadow-sm"
+                                    value={data.user_id}
+                                    onChange={(e) => setData("user_id", e.target.value)}
+                                    required={isAdmin}
+                                >
+                                    <option value="">社員を選択してください</option>
+                                    {users?.map((u) => (
+                                        <option key={u.id} value={u.id}>
+                                            {u.name} (社員番号: {u.employee_number || "未設定"})
+                                        </option>
+                                    ))}
+                                </select>
+                                {errors.user_id && <div className="text-red-500 text-sm mt-1">{errors.user_id}</div>}
+                            </div>
+                        )}
 
                         {/* 部署入力 */}
                         <div className="mb-4">
@@ -105,16 +106,16 @@ export default function Create({ auth, users }) {
                             </select>
                             {errors.category && <div className="text-red-500 text-sm mt-1">{errors.category}</div>}
                         </div>
-                        <div>
-                            <Link href={route("requests.pc_sd_list")} className="text-gray-600 hover:text-gray-900 mr-4">キャンセル</Link>
                         
-                        <button
-                            type="submit"
-                            disabled={processing}
-                            className="bg-indigo-600 text-white px-6 py-2 rounded-md hover:bg-indigo-700 disabled:opacity-50"
-                        >
-                            申請を送信する
-                        </button>
+                        <div className="flex items-center">
+                            <Link href={route("requests.pc_sd_list")} className="text-gray-600 hover:text-gray-900 mr-4">キャンセル</Link>
+                            <button
+                                type="submit"
+                                disabled={processing}
+                                className="bg-indigo-600 text-white px-6 py-2 rounded-md hover:bg-indigo-700 disabled:opacity-50"
+                            >
+                                申請を送信する
+                            </button>
                         </div>
                     </form>
                 </div>

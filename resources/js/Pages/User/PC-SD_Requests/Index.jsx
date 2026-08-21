@@ -6,14 +6,19 @@ export default function Index({ auth, assignments = [] }) {
     // 申請取り消し処理
     const handleDelete = (id) => {
         if (confirm("本当にこの申請を取り消しますか？")) {
-            router.delete(route("requests.destroy", id));
+            router.delete(route("requests.pc_sd_destroy", id));
         }
     };
 
-    // レコード削除処理（受け取り済み用）
+    // レコード非表示処理（受け取り済み用）
     const handleRemoveRecord = (id) => {
-        if (confirm("この履歴を削除しますか？")) {
-            router.delete(route("requests.destroy", id));
+        if (confirm("この申請を受け取り済みとして一覧から非表示にしますか？")) {
+            router.patch(route("requests.pc_sd_hide", id), {}, {
+                preserveScroll: true,
+                onSuccess: () => {
+                    // 必要に応じて成功時の処理
+                },
+            });
         }
     };
 
@@ -21,18 +26,14 @@ export default function Index({ auth, assignments = [] }) {
         pending: { label: "申請受領待ち", color: "bg-yellow-100 text-yellow-800" },
         in_progress: { label: "対応中", color: "bg-blue-100 text-blue-800" },
         ready: { label: "対応完了（受取り待ち）", color: "bg-purple-100 text-purple-800" },
-        completed: { label: "受け取り済み", color: "bg-green-100 text-green-800" },
+        completed: { label: "受け取り済み", color: "bg-green-100 text-green-800 hover:bg-green-200 cursor-pointer" },
         return_pending: { label: "返却申請中", color: "bg-orange-100 text-orange-800" },
         return_waiting: { label: "返却待ち", color: "bg-orange-200 text-orange-900" },
         returned: { label: "返却済み", color: "bg-gray-200 text-gray-800" },
     };
 
-    // 管理者かどうかの判定（柔軟に判定）
-    const isAdmin = auth.user.is_admin === true || auth.user.is_admin === 1;
-
     return (
-        <AuthenticatedLayout 
-            user={auth.user}>
+        <AuthenticatedLayout user={auth.user}>
             <Head title="PC-SmartDevice申請状況" />
             <div className="py-12 max-w-7xl mx-auto sm:px-6 lg:px-8">
                 <h1 className="text-2xl font-bold mb-6">PC／スマートデバイス配布・返却申請一覧</h1>
@@ -41,8 +42,6 @@ export default function Index({ auth, assignments = [] }) {
                         保有機器一覧へ
                     </Link>
                     <div className="flex space-x-4">
-                        {/* 一般ユーザー（非管理者）のみ表示するリンク */}
-                        {/* 厳密に管理者ではない場合のみ表示 */}
                         {auth.user.is_admin === false || auth.user.is_admin === 0 ? (
                             <Link 
                                 href={route("user.dashboard")} 
@@ -52,8 +51,6 @@ export default function Index({ auth, assignments = [] }) {
                             </Link>
                         ) : null}
 
-                        {/* 管理者のみ表示するリンク */}
-                        {/* 厳密に管理者である場合のみ表示 */}
                         {auth.user.is_admin === true || auth.user.is_admin === 1 ? (
                             <Link 
                                 href={route('admin.dashboard.request')} 
@@ -87,53 +84,76 @@ export default function Index({ auth, assignments = [] }) {
                         </thead>
                         <tbody className="bg-white divide-y divide-gray-200">
                             {assignments && assignments.length > 0 ? (
-                                assignments.map((a) => (
-                                    <tr key={a.id}>
-                                        <td className="px-6 py-4 text-sm font-medium">
-                                            {a.assignment_type === 'return' ? '返却申請' : '配布申請'}
-                                        </td>
-                                        <td className="px-6 py-4 text-sm text-gray-600">
-                                            {a.management_number}
-                                        </td>
-                                        <td className="px-6 py-4 text-sm">
-                                            {a.category}
-                                        </td>
-                                        <td className="px-6 py-4 whitespace-nowrap">
-                                            <span className={`px-2 py-1 rounded text-xs font-bold ${a.request_type === '緊急' ? 'text-red-600 bg-red-50' : 'text-gray-600'}`}>
-                                                {a.request_type}
-                                            </span>
-                                        </td>
-                                        <td className="px-6 py-4 whitespace-nowrap">
-                                            <span className={`px-2 inline-flex text-xs leading-5 font-semibold rounded-full ${statusMap[a.status]?.color || 'bg-gray-100 text-gray-800'}`}>
-                                                {statusMap[a.status]?.label || a.status}
-                                            </span>
-                                        </td>
-                                        <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
-                                            {a.created_at ? new Date(a.created_at).toLocaleDateString() : '-'}
-                                        </td>
-                                        <td className="px-6 py-4 whitespace-nowrap text-sm">
-                                            <div className="flex space-x-3">
-                                                {a.status === 'pending' && (
-                                                    <Link 
-                                                        href={route('requests.edit', a.id)} 
-                                                        className="text-indigo-600 hover:text-indigo-900 font-bold"
-                                                    >
-                                                        編集
-                                                    </Link>
-                                                )}
+                                assignments.map((a) => {
+                                    // 申請区分の重複表示を完全に防ぐための判定処理
+                                    const isReturnAssignment = 
+                                        a.assignment_type === 'return' || 
+                                        ['return_pending', 'return_waiting', 'returned'].includes(a.status);
+
+                                    return (
+                                        <tr key={a.id}>
+                                            <td className="px-6 py-4 text-sm font-medium">
+                                                {isReturnAssignment ? '返却申請' : '配布申請'}
+                                            </td>
+                                            <td className="px-6 py-4 text-sm text-gray-600">
+                                                {a.management_number}
+                                            </td>
+                                            <td className="px-6 py-4 text-sm">
+                                                {a.category}
+                                            </td>
+                                            <td className="px-6 py-4 whitespace-nowrap">
+                                                <span className={`px-2 py-1 rounded text-xs font-bold ${a.request_type === '緊急' ? 'text-red-600 bg-red-50' : 'text-gray-600'}`}>
+                                                    {a.request_type}
+                                                </span>
+                                            </td>
+                                            <td className="px-6 py-4 whitespace-nowrap">
+                                                {/* ステータスが completed のときだけクリック可能にし、確認ダイアログを表示して非表示処理を呼び出す */}
                                                 {a.status === 'completed' ? (
-                                                    <button onClick={() => handleRemoveRecord(a.id)} className="text-gray-500 hover:text-red-600 font-bold">
-                                                        削除
-                                                    </button>
+                                                    <span 
+                                                        onClick={() => handleRemoveRecord(a.id)}
+                                                        className={`px-2 inline-flex text-xs leading-5 font-semibold rounded-full ${statusMap[a.status]?.color || 'bg-green-100 text-green-800'}`}
+                                                        title="クリックすると一覧から非表示にします"
+                                                    >
+                                                        {statusMap[a.status]?.label || a.status}
+                                                    </span>
                                                 ) : (
-                                                    <button onClick={() => handleDelete(a.id)} className="text-red-600 hover:text-red-900 font-bold">
-                                                        取り消し
-                                                    </button>
+                                                    <span className={`px-2 inline-flex text-xs leading-5 font-semibold rounded-full ${statusMap[a.status]?.color || 'bg-gray-100 text-gray-800'}`}>
+                                                        {statusMap[a.status]?.label || a.status}
+                                                    </span>
                                                 )}
-                                            </div>
-                                        </td>
-                                    </tr>
-                                ))
+                                            </td>
+                                            <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
+                                                {a.created_at ? new Date(a.created_at).toLocaleDateString() : '-'}
+                                            </td>
+                                            <td className="px-6 py-4 whitespace-nowrap text-sm">
+                                                <div className="flex space-x-3">
+                                                    {a.status === 'pending' && (
+                                                        <Link 
+                                                            href={route('requests.pc_sd_edit', a.id)} 
+                                                            className="text-indigo-600 hover:text-indigo-900 font-bold"
+                                                        >
+                                                            編集
+                                                        </Link>
+                                                    )}
+                                                    {/* ステータスが「完了」または「返却完了」の場合は「確認済み」をクリック可能なボタン／リンクにする */}
+                                                    {a.status === '完了' || a.status === '返却完了' ? (
+                                                        <button 
+                                                            onClick={() => handleRemoveRecord(a.id)} 
+                                                            className="text-green-600 hover:text-green-900 font-bold"
+                                                            title="クリックすると一覧から非表示にします"
+                                                        >
+                                                            確認済み
+                                                        </button>
+                                                    ) : (
+                                                        <button onClick={() => handleDelete(a.id)} className="text-red-600 hover:text-red-900 font-bold">
+                                                            取り消し
+                                                        </button>
+                                                    )}
+                                                </div>
+                                            </td>
+                                        </tr>
+                                    );
+                                })
                             ) : (
                                 <tr>
                                     <td colSpan="7" className="px-6 py-4 text-center text-gray-500">申請履歴はありません。</td>

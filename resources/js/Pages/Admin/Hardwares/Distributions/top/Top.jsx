@@ -13,7 +13,7 @@ export default function Top({ auth }) {
                             href={route('admin.dashboard.management')} 
                             className="bg-gray-500 text-white px-4 py-2 rounded hover:bg-gray-600"
                         >
-                            ← 管理者の管理項目へ戻る
+                            管理者の管理項目へ戻る
                         </Link>
                     </div>
                     <h1 className="text-2xl font-bold text-gray-800 mb-6">申請・配布管理メニュー</h1>

@@ -18,6 +18,7 @@ class DatabaseSeeder extends Seeder
             UserSeeder::class,     // ユーザーと権限設定
             HardwareSeeder::class, // ハードウェア10件
             SoftwareSeeder::class, // ソフトウェア10件
+            NetworkDeviceSeeder::class, // ネットワークデバイスのIPアドレス範囲をシード
         ]);
     }
 }

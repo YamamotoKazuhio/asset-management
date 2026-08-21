@@ -20,24 +20,24 @@ export default function Edit({ auth, assignment, users }) {
     const submit = (e) => {
         e.preventDefault();
         // 更新用ルートへ送信 (ルート名は適宜調整してください)
-        put(route("requests.update", assignment.id));
+        put(route("requests.pc_sd_update", assignment.id));
     };
 
     return (
         <AuthenticatedLayout
             user={auth.user}>
-            <Head title="申請内容の編集" />
+            <Head title="PC/SD申請内容の編集" />
             <div className="py-12 max-w-4xl mx-auto sm:px-6 lg:px-8">
                 <div className="mb-8">
                     <Link
-                        href={route("requests.my_list")}
+                        href={route("requests.pc_sd_list")}
                         className="text-indigo-600 hover:text-indigo-900 font-medium"
                     >
-                        &larr; マイ申請状況に戻る
+                        PC／スマートデバイス配布・返却申請一覧に戻る
                     </Link>
                 </div>
                 <div className="bg-white p-6 shadow rounded-lg">
-                    <h1 className="text-2xl font-bold mb-6">申請編集</h1>
+                    <h1 className="text-2xl font-bold mb-6">PC／スマートデバイス配布・返却申請編集</h1>
                     <form onSubmit={submit}>
                         {/* 申請区分選択 */}
                         <div className="mb-4">

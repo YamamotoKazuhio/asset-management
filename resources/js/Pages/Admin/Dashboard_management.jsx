@@ -46,10 +46,10 @@ export default function DashboardManagement({ auth }) {
                                 <span className="font-bold text-gray-700">ソフトウェア/ライセンス管理</span>
                             </Link>
                             <Link href={route('admin.software-rd-requests.index')} className="block bg-white p-4 rounded shadow hover:shadow-md transition border-l-4 border-purple-500">
-                                <span className="font-bold text-gray-700">ソフトウェア登録・滅却申請承認</span>
+                                <span className="font-bold text-gray-700">ソフトウェア登録・滅却申請管理</span>
                             </Link>                            
                             <Link href={route('admin.software-management')} className="block bg-white p-4 rounded shadow hover:shadow-md transition border-l-4 border-purple-500">
-                                <span className="font-bold text-gray-700">ソフトウェア利用・返却申請承認</span>
+                                <span className="font-bold text-gray-700">ソフトウェア利用・返却申請管理</span>
                             </Link>
                         </CategoryBox>
 
@@ -58,7 +58,7 @@ export default function DashboardManagement({ auth }) {
                                 <span className="font-bold text-gray-700">ネットワーク管理台帳</span>
                             </Link>
                             <Link href={route('admin.network-requests.index')} className="block bg-white p-4 rounded shadow hover:shadow-md transition border-l-4 border-teal-500">
-                                <span className="font-bold text-gray-700">ネットワーク申請承認一覧</span>
+                                <span className="font-bold text-gray-700">ネットワーク申請管理</span>
                             </Link>
                         </CategoryBox>
                     </div>

@@ -20,18 +20,48 @@ class SoftwareRequestController extends Controller
     {
         $requests = SoftwareRequest::with(['user', 'software'])
             ->where('type', 'distribution')
+            ->where(function($q) {
+                $q->where('admin_is_hidden', false)->orWhereNull('admin_is_hidden');
+            })
             ->latest()->get()
             ->map(function ($req) {
                 // ライセンスに空きがない場合、ステータスを強制的に 'out_of_licenses' にする
                 if ($req->status === 'pending' && $req->software && !$req->software->hasAvailableLicenses()) {
                     $req->status = 'out_of_licenses';
                 }
+
+                // ステータスの日本語ラベルを追加
+                $req->status_label = match ($req->status) {
+                    'pending'         => '申請中',
+                    'processing'      => '対応中',
+                    'completed'       => '完了',
+                    'out_of_licenses' => 'ライセンス不足',
+                    'rejected'        => '却下',
+                    default           => $req->status,
+                };
+
                 return $req;
             });
 
         $returnRequests = SoftwareRequest::with(['user', 'software'])
             ->where('type', 'return')
-            ->latest()->get();
+            ->where(function($q) {
+                $q->where('admin_is_hidden', false)->orWhereNull('admin_is_hidden');
+            })
+            ->latest()->get()
+            ->map(function ($req) {
+                // 返却申請側のステータス日本語ラベルを追加
+                $req->status_label = match ($req->status) {
+                    'pending'    => '返却申請中',
+                    'processing' => '対応中',
+                    'returned'   => '返却済み',
+                    'completed'  => '完了',
+                    'rejected'   => '却下',
+                    default      => $req->status,
+                };
+
+                return $req;
+            });
 
         return Inertia::render('Admin/Softwares/Requests/Index', [
             'requests' => $requests,
@@ -77,8 +107,8 @@ class SoftwareRequestController extends Controller
                 'assigned_at' => now(),
             ]);
 
-            // 3. 申請レコードを削除
-            $request->delete();
+            // 3. レコードを削除せず、ステータスを完了に更新する
+            $request->update(['status' => 'completed']);
         });
 
         return redirect()->route('admin.software-requests.index')
@@ -103,14 +133,23 @@ class SoftwareRequestController extends Controller
                 $software->decrement('used_licenses');
             }
 
-            // 3. 申請レコードを削除
-            $request->delete();
+            // 3. レコードを削除せず、ステータスを返却完了に更新する
+            $request->update(['status' => 'returned']);
         });
 
         return redirect()->route('admin.software-requests.index')
             ->with('message', '返却を承認し、ライセンスを解放しました。');
     }
     
+    /**
+     * 確認済みとして管理者側一覧から非表示にする（レコードは削除しない）
+     */
+    public function hide(SoftwareRequest $request): RedirectResponse
+    {
+        $request->update(['admin_is_hidden' => true]);
+        return back()->with('message', '確認済みにし、管理者画面の一覧から非表示にしました。');
+    }
+
     /**
      * レコード削除
      */

@@ -8,27 +8,38 @@ export default function Index({ auth, assignments = [], returnRequests = [] }) {
     const statusMap = {
         pending: { label: "申請受領待ち", color: "bg-yellow-100 text-yellow-800" },
         in_progress: { label: "対応中", color: "bg-blue-100 text-blue-800" },
-        ready: { label: "対応完了（受取り待ち）", color: "bg-purple-100 text-purple-800" },
+        processing: { label: "対応中", color: "bg-blue-100 text-blue-800" },
+        ready: { label: "配布処理待ち", color: "bg-purple-100 text-purple-800 cursor-pointer hover:opacity-80" }, // 変更：クリック可能に
         completed: { label: "配布済み・完了", color: "bg-green-100 text-green-800 cursor-pointer hover:opacity-80" },
-        // 返却系のステータス
+        closed: { label: "クローズ（完了）", color: "bg-gray-200 text-gray-800 cursor-pointer hover:opacity-80" },
         return_pending: { label: "返却申請中", color: "bg-orange-100 text-orange-800" },
         return_waiting: { label: "返却待ち", color: "bg-orange-200 text-orange-800" },
         returned: { label: "返却済み", color: "bg-gray-200 text-gray-800" },
     };
 
-    // ステータスに応じたアクション分岐
+    const getStatusInfo = (status) => {
+        if (!status) return { label: '-', color: 'bg-gray-100 text-gray-800' };
+        const key = String(status).trim().toLowerCase();
+        return statusMap[key] || { label: status, color: 'bg-gray-100 text-gray-800' };
+    };
+
     const handleStatusClick = (a) => {
-        if (a.status === 'pending') {
-            // 申請受領待ち → 対応中 へ更新
+        const currentStatus = String(a.status || '').trim().toLowerCase();
+        
+        if (currentStatus === 'pending') {
             router.patch(route('admin.distributions.updateStatus', a.id), { status: 'in_progress' });
-        } else if (a.status === 'in_progress') {
-            // 対応中 → 編集画面（Prepare画面）へ遷移
-            router.get(route('admin.distributions.prepare', a.id));
-        } else if (a.status === 'completed') {
-            // 「配布済み・完了」をクリックしたときに一覧から非表示にする（ステータスを保持したまま完了扱いとして処理など）
+        } else if (currentStatus === 'ready') {
+            // 「配布処理待ち」をクリックした場合、確定処理（complete）を呼び出して完了ステータスにし、一覧から非表示にする
+            if (confirm('この申請の配布処理を完了し、機器台帳への反映およびライセンス割り当てを行いますか？')) {
+                router.patch(route('admin.distributions.complete', a.id));
+            }
+        } else if (currentStatus === 'completed' || currentStatus === 'closed') {
             if (confirm('この申請を一覧から非表示にしますか？（データは履歴に残ります）')) {
                 router.patch(route('admin.distributions.updateStatus', a.id), { status: 'completed' });
             }
+        } else {
+            // その他の場合は編集画面へ
+            router.get(route('admin.distributions.pc-smartdevice.edit', a.id));
         }
     };
 
@@ -52,7 +63,6 @@ export default function Index({ auth, assignments = [], returnRequests = [] }) {
             <div className="py-12 max-w-7xl mx-auto sm:px-6 lg:px-8">
                 <h1 className="text-2xl font-bold mb-6">PC／スマートデバイス配布・返却申請管理</h1>
                 
-                {/* ナビゲーションリンク群 */}
                 <div className="mb-6 flex items-center justify-between">
                     <div className="flex space-x-4">
                         <Link 
@@ -63,7 +73,6 @@ export default function Index({ auth, assignments = [], returnRequests = [] }) {
                         </Link>
                     </div>
                     <div>
-                        {/* 履歴一覧画面へのリンクボタン */}
                         <Link 
                             href={route('admin.histories.pcSmartdevice')} 
                             className="bg-indigo-600 text-white px-4 py-2 rounded hover:bg-indigo-700 text-sm font-semibold shadow-sm"
@@ -115,50 +124,58 @@ export default function Index({ auth, assignments = [], returnRequests = [] }) {
                         </thead>
                         <tbody className="divide-y divide-gray-200">
                             {activeTab === 'distribution' ? (
-                                assignments.map((a) => (
-                                    <tr key={a.id}>
-                                        <td className="px-6 py-4 text-sm">{a.applicant_data?.employee_number || '-'}</td>
-                                        <td className="px-6 py-4 text-sm">{a.user?.name || '-'}</td>
-                                        <td className="px-6 py-4 text-sm">{a.request_type || '-'}</td>
-                                        <td className="px-6 py-4 text-sm">{a.applicant_data?.category || '-'}</td>
-                                        <td className="px-6 py-4 text-sm">
-                                            <button
-                                                type="button"
-                                                onClick={() => handleStatusClick(a)}
-                                                className={`px-3 py-1 rounded-full text-xs font-semibold ${statusMap[a.status]?.color || 'bg-gray-100'}`}
-                                            >
-                                                {statusMap[a.status]?.label || `(${a.status})`} 
-                                            </button>
-                                        </td>
-                                        <td className="px-6 py-4 text-sm flex space-x-2">
-                                            {a.status !== 'completed' && (
-                                                <>
-                                                    <Link href={route('admin.distributions.prepare', a.id)} className="text-blue-600 hover:text-blue-900">編集</Link>
-                                                    <button onClick={() => handleDelete(a.id)} className="text-red-600 hover:text-red-900">取り消し</button>
-                                                </>
-                                            )}
-                                        </td>
-                                    </tr>
-                                ))
+                                assignments.map((a) => {
+                                    const statusInfo = getStatusInfo(a.status);
+                                    const currentStatus = String(a.status || '').trim().toLowerCase();
+                                    return (
+                                        <tr key={a.id}>
+                                            <td className="px-6 py-4 text-sm">{a.applicant_data?.employee_number || '-'}</td>
+                                            <td className="px-6 py-4 text-sm">{a.user?.name || '-'}</td>
+                                            <td className="px-6 py-4 text-sm">{a.request_type || '-'}</td>
+                                            <td className="px-6 py-4 text-sm">{a.applicant_data?.category || '-'}</td>
+                                            <td className="px-6 py-4 text-sm">
+                                                <button
+                                                    type="button"
+                                                    onClick={() => handleStatusClick(a)}
+                                                    className={`px-3 py-1 rounded-full text-xs font-semibold cursor-pointer hover:opacity-80 ${statusInfo.color}`}
+                                                >
+                                                    {statusInfo.label} 
+                                                </button>
+                                            </td>
+                                            <td className="px-6 py-4 text-sm flex space-x-2">
+                                                {currentStatus !== 'completed' && currentStatus !== 'closed' && (
+                                                    <>
+                                                        <Link href={route('admin.distributions.pc-smartdevice.edit', a.id)} className="text-blue-600 hover:text-blue-900">編集</Link>
+                                                        <button onClick={() => handleDelete(a.id)} className="text-red-600 hover:text-red-900">取り消し</button>
+                                                    </>
+                                                )}
+                                            </td>
+                                        </tr>
+                                    );
+                                })
                             ) : (
-                                returnRequests.map((r) => (
-                                    <tr key={r.id}>
-                                        <td className="px-6 py-4 text-sm">{r.user?.name || '-'}</td>
-                                        <td className="px-6 py-4 text-sm">{r.applicant_data?.management_number || '-'}</td>
-                                        <td className="px-6 py-4 text-sm">{r.applicant_data?.product_name || '機器不明'}</td>
-                                        <td className="px-6 py-4 text-sm">{r.applicant_data?.location || '-'}</td>
-                                        <td className="px-6 py-4 text-sm">
-                                            <span className={`px-3 py-1 rounded-full text-xs font-semibold ${statusMap[r.status]?.color || 'bg-gray-100'}`}>
-                                                {statusMap[r.status] ? statusMap[r.status].label : r.status}
-                                            </span>
-                                        </td>
-                                        <td className="px-6 py-4 text-sm space-x-2">
-                                            {r.status === 'return_pending' && <button onClick={() => approveReturn(r.id)} className="text-blue-600 hover:underline">承認</button>}
-                                            {r.status === 'return_waiting' && <button onClick={() => completeReturn(r.id)} className="text-yellow-600 hover:underline">返却済みにする</button>}
-                                            {r.status === 'returned' && <button onClick={() => finalizeReturn(r.id)} className="text-red-600 hover:underline">削除</button>}
-                                        </td>
-                                    </tr>
-                                ))
+                                returnRequests.map((r) => {
+                                    const statusInfo = getStatusInfo(r.status);
+                                    const currentStatus = String(r.status || '').trim().toLowerCase();
+                                    return (
+                                        <tr key={r.id}>
+                                            <td className="px-6 py-4 text-sm">{r.user?.name || '-'}</td>
+                                            <td className="px-6 py-4 text-sm">{r.applicant_data?.management_number || '-'}</td>
+                                            <td className="px-6 py-4 text-sm">{r.applicant_data?.product_name || '機器不明'}</td>
+                                            <td className="px-6 py-4 text-sm">{r.applicant_data?.location || '-'}</td>
+                                            <td className="px-6 py-4 text-sm">
+                                                <span className={`px-3 py-1 rounded-full text-xs font-semibold ${statusInfo.color}`}>
+                                                    {statusInfo.label}
+                                                </span>
+                                            </td>
+                                            <td className="px-6 py-4 text-sm space-x-2">
+                                                {currentStatus === 'return_pending' && <button onClick={() => approveReturn(r.id)} className="text-blue-600 hover:underline">承認</button>}
+                                                {currentStatus === 'return_waiting' && <button onClick={() => completeReturn(r.id)} className="text-yellow-600 hover:underline">返却済みにする</button>}
+                                                {currentStatus === 'returned' && <button onClick={() => finalizeReturn(r.id)} className="text-red-600 hover:underline">削除</button>}
+                                            </td>
+                                        </tr>
+                                    );
+                                })
                             )}
                         </tbody>
                     </table>

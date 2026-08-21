@@ -221,8 +221,8 @@ class HardwareDistributionController extends Controller
     {
         $validated = $request->validate([
             'ip_id' => 'required|exists:network_devices,id',
-            'status' => 'required|string',
-            'target_table' => 'required|string',
+            'status' => 'nullable|string',          // 任意（未送信時はデフォルト設定を使用）
+            'target_table' => 'nullable|string',    // 任意（未送信時はデフォルト設定を使用）
             'hardware_id' => 'required|exists:hardwares,id',
             'employee_number' => 'nullable|string',
             'applicant_name' => 'nullable|string',
@@ -257,10 +257,14 @@ class HardwareDistributionController extends Controller
                 ?? $assignment->location 
                 ?? '-';
 
+            // バリデーション値がない（または未送信の）場合のデフォルト値をフォールバック
+            $statusToSave = $validated['status'] ?? '対応中';
+            $targetTableToSave = $validated['target_table'] ?? 'network_devices';
+
             $assignment->update([
-                'status' => $validated['status'],
+                'status' => $statusToSave,
                 'ip_id' => $validated['ip_id'],
-                'assigned_table' => $validated['target_table'],
+                'assigned_table' => $targetTableToSave,
                 'hardware_id' => $validated['hardware_id'],
             ]);
 

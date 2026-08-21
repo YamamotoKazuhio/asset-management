@@ -11,7 +11,7 @@ class NetworkDeviceSeeder extends Seeder
     {
         $ranges = [
             'network'  => ['min' => '10.10.10.1',   'max' => '10.10.10.255'],
-            'server'   => ['min' => '10.10.20.1',   'max' => '10.10.20.225'],
+            'server'   => ['min' => '10.10.20.1',   'max' => '10.10.20.255'],
             'firewall' => ['min' => '10.100.10.1',  'max' => '10.100.10.255'],
         ];
 

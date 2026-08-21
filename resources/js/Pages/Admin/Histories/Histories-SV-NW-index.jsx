@@ -31,10 +31,10 @@ export default function Index({ auth, histories = [], title }) {
                     {/* 上部ナビゲーション */}
                     <div className="mb-6 flex justify-between items-center">
                         <Link 
-                            href={route('admin.distributions.server-nw.index')} 
+                            href={route('admin.network-requests.index')} 
                             className="bg-gray-500 text-white px-4 py-2 rounded hover:bg-gray-600 text-sm"
                         >
-                            ← サーバー・NW 設置・撤去申請管理へ戻る
+                            ネットワーク申請管理へ戻る
                         </Link>
                         
                         {/* CSVダウンロードボタン */}

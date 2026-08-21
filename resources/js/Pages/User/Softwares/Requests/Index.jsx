@@ -10,8 +10,16 @@ export default function Index({ auth, softwareRequests = [] }) {
         }
     };
 
+    // 確認済み（非表示）処理
+    const handleHide = (id) => {
+        if (confirm("この申請を確認済み（非表示）にしますか？")) {
+            router.patch(route("software-requests.hide", id));
+        }
+    };
+
     const statusMap = {
         pending: { label: "申請受領待ち", color: "bg-yellow-100 text-yellow-800" },
+        processing: { label: "申請受領済み", color: "bg-yellow-100 text-yellow-800" },
         approved: { label: "承認済み", color: "bg-blue-100 text-blue-800" },
         rejected: { label: "却下", color: "bg-red-100 text-red-800" },
         completed: { label: "付与完了", color: "bg-green-100 text-green-800" },
@@ -23,19 +31,19 @@ export default function Index({ auth, softwareRequests = [] }) {
             <Head title="ソフトウェア申請一覧" />
             <div className="py-12 max-w-7xl mx-auto sm:px-6 lg:px-8">
                 <h1 className="text-2xl font-bold mb-6">ソフトウェア付与・返却申請一覧</h1>
-                
+
                 <div className="mb-8 flex items-center justify-between">
                     <Link href={route("my_softwares.index")} className="text-indigo-600 hover:text-indigo-900 font-medium">
                         使用ソフトウェア一覧へ
                     </Link>
-                    
+
                     <div className="flex space-x-4">
                         {auth.user.is_admin === false || auth.user.is_admin === 0 ? (
                             <Link 
                                 href={route("user.dashboard")} 
                                 className="bg-gray-600 text-white px-4 py-2 rounded hover:bg-gray-700 transition"
                             >
-                                 ハードウェア・ソフトウェア・ネットワーク申請管理へ戻る
+                                ハードウェア・ソフトウェア・ネットワーク申請管理へ戻る
                             </Link>
                         ) : null}
 
@@ -47,7 +55,7 @@ export default function Index({ auth, softwareRequests = [] }) {
                                 マイページ（自身の設定・申請）に戻る
                             </Link>
                         ) : null}
-                        
+
                         <Link href={route("software-requests.create")} className="bg-indigo-600 text-white px-6 py-2 rounded-md hover:bg-indigo-700">
                             ソフトウェア配布・返却申請
                         </Link>
@@ -90,17 +98,24 @@ export default function Index({ auth, softwareRequests = [] }) {
                                         <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
                                             {req.created_at ? new Date(req.created_at).toLocaleDateString() : '-'}
                                         </td>
-                                        <td className="px-6 py-4 whitespace-nowrap text-sm">
-                                           {/* 条件：
-                                                1. ステータスが pending であること
-                                                2. または、ライセンス不足（is_out_of_stock）であること
-                                            */}
+                                        <td className="px-6 py-4 whitespace-nowrap text-sm space-x-3">
+                                            {/* 取り消しボタン：ステータスが pending またはライセンス不足の場合 */}
                                             {(req.status === 'pending' || req.is_out_of_stock) && (
                                                 <button 
                                                     onClick={() => handleDelete(req.id)} 
-                                                        className="text-red-600 hover:text-red-900 font-bold"
+                                                    className="text-red-600 hover:text-red-900 font-bold"
                                                 >
                                                     取り消し
+                                                </button>
+                                            )}
+
+                                            {/* 確認済みボタン：ステータスが completed または returned の場合 */}
+                                            {(req.status === 'completed' || req.status === 'returned') && (
+                                                <button 
+                                                    onClick={() => handleHide(req.id)} 
+                                                    className="text-gray-600 hover:text-gray-900 font-bold"
+                                                >
+                                                    確認済み
                                                 </button>
                                             )}
                                         </td>

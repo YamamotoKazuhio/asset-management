@@ -29,6 +29,7 @@ class SoftwareRdRequest extends Model
         'name',
         'department',
         'reason',
+        'is_hidden',
     ];
 
     // ソフトウェアモデルとのリレーション（必要に応じて）

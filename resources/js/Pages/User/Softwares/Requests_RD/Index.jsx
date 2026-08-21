@@ -63,39 +63,55 @@ export default function SoftwareInstallationRemovalList({ auth, requests }) {
                                     </thead>
                                     <tbody className="bg-white divide-y divide-gray-200">
                                         {requests && requests.length > 0 ? (
-                                            requests.map((item) => (
-                                                <tr key={item.id}>
-                                                    <td className="px-4 py-4 whitespace-nowrap text-sm text-gray-900">{item.id}</td>
-                                                    <td className="px-4 py-4 whitespace-nowrap text-sm">
-                                                        <span className="px-2 inline-flex text-xs leading-5 font-semibold rounded-full bg-blue-100 text-blue-800">
-                                                            {item.request_type}
-                                                        </span>
-                                                    </td>
-                                                    <td className="px-4 py-4 whitespace-nowrap text-sm text-gray-900">{item.manufacturer}</td>
-                                                    <td className="px-4 py-4 whitespace-nowrap text-sm text-gray-900">{item.product_name}</td>
-                                                    <td className="px-4 py-4 whitespace-nowrap text-sm text-gray-900">{item.license_key || '-'}</td>
-                                                    <td className="px-4 py-4 whitespace-nowrap text-sm text-gray-900">{item.license_count || '-'}</td>
-                                                    <td className="px-4 py-4 whitespace-nowrap text-sm text-gray-900">{item.maintenance_deadline || '-'}</td>
-                                                    <td className="px-4 py-4 whitespace-nowrap text-sm text-gray-900">
-                                                        {item.employee_number} / {item.name} / {item.department}
-                                                    </td>
-                                                    <td className="px-4 py-4 whitespace-nowrap text-sm">
-                                                        <span className="px-2 inline-flex text-xs leading-5 font-semibold rounded-full bg-green-100 text-green-800">
-                                                            {item.status}
-                                                        </span>
-                                                    </td>
-                                                    <td className="px-4 py-4 whitespace-nowrap text-right text-sm font-medium">
-                                                        <Link
-                                                            href={route('requests.software_rd_destroy', item.id)}
-                                                            method="delete"
-                                                            as="button"
-                                                            className="text-red-600 hover:text-red-900"
-                                                        >
-                                                            取り消し
-                                                        </Link>
-                                                    </td>
-                                                </tr>
-                                            ))
+                                            requests.map((item) => {
+                                                // ステータスが完了、滅却済み、承認済み、滅却完了などの場合に「確認済み」を表示させる判定
+                                                const isFinished = ['完了', '滅却済み', '承認済み', '滅却完了'].includes(item.status);
+
+                                                return (
+                                                    <tr key={item.id}>
+                                                        <td className="px-4 py-4 whitespace-nowrap text-sm text-gray-900">{item.id}</td>
+                                                        <td className="px-4 py-4 whitespace-nowrap text-sm">
+                                                            <span className="px-2 inline-flex text-xs leading-5 font-semibold rounded-full bg-blue-100 text-blue-800">
+                                                                {item.request_type}
+                                                            </span>
+                                                        </td>
+                                                        <td className="px-4 py-4 whitespace-nowrap text-sm text-gray-900">{item.manufacturer}</td>
+                                                        <td className="px-4 py-4 whitespace-nowrap text-sm text-gray-900">{item.product_name}</td>
+                                                        <td className="px-4 py-4 whitespace-nowrap text-sm text-gray-900">{item.license_key || '-'}</td>
+                                                        <td className="px-4 py-4 whitespace-nowrap text-sm text-gray-900">{item.license_count || '-'}</td>
+                                                        <td className="px-4 py-4 whitespace-nowrap text-sm text-gray-900">{item.maintenance_deadline || '-'}</td>
+                                                        <td className="px-4 py-4 whitespace-nowrap text-sm text-gray-900">
+                                                            {item.employee_number} / {item.name} / {item.department}
+                                                        </td>
+                                                        <td className="px-4 py-4 whitespace-nowrap text-sm">
+                                                            <span className="px-2 inline-flex text-xs leading-5 font-semibold rounded-full bg-green-100 text-green-800">
+                                                                {item.status}
+                                                            </span>
+                                                        </td>
+                                                        <td className="px-4 py-4 whitespace-nowrap text-right text-sm font-medium">
+                                                            {isFinished ? (
+                                                                <Link
+                                                                    href={route('requests.software_rd_hide', item.id)}
+                                                                    method="patch"
+                                                                    as="button"
+                                                                    className="text-blue-600 hover:text-blue-950 font-semibold"
+                                                                >
+                                                                    確認済み
+                                                                </Link>
+                                                            ) : (
+                                                                <Link
+                                                                    href={route('requests.software_rd_destroy', item.id)}
+                                                                    method="delete"
+                                                                    as="button"
+                                                                    className="text-red-600 hover:text-red-900"
+                                                                >
+                                                                    取り消し
+                                                                </Link>
+                                                            )}
+                                                        </td>
+                                                    </tr>
+                                                );
+                                            })
                                         ) : (
                                             <tr>
                                                 <td colSpan="10" className="px-6 py-4 text-center text-sm text-gray-500">

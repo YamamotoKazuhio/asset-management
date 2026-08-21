@@ -2,30 +2,43 @@ import React from 'react';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout';
 import { Head, Link, useForm } from '@inertiajs/react';
 
-export default function ServerNwEdit({ auth, assignment }) {
-    // applicant_info（文字列またはオブジェクト）を安全にパース・取得
-    let applicantInfo = {};
-    try {
-        applicantInfo = typeof assignment.applicant_info === 'string' 
-            ? JSON.parse(assignment.applicant_info) 
-            : (assignment.applicant_info || {});
-    } catch (e) {
-        applicantInfo = {};
-    }
+export default function ServerNwEdit({ auth, serverRdRequest }) {
+    // applicant_info またはサーバーリクエスト本体から安全にデータを取得
+    const applicantInfo = typeof serverRdRequest.applicant_info === 'string' 
+        ? JSON.parse(serverRdRequest.applicant_info || '{}') 
+        : (serverRdRequest.applicant_info || {});
+
+    // 日付文字列を YYYY-MM-DD 形式に整形するヘルパー関数
+    const formatDate = (dateStr) => {
+        if (!dateStr) return '';
+        // すでに YYYY-MM-DD の場合はそのまま返す
+        if (/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) return dateStr;
+        try {
+            const date = new Date(dateStr);
+            if (isNaN(date.getTime())) return '';
+            const yyyy = date.getFullYear();
+            const mm = String(date.getMonth() + 1).padStart(2, '0');
+            const dd = String(date.getDate()).padStart(2, '0');
+            return `${yyyy}-${mm}-${dd}`;
+        } catch {
+            return '';
+        }
+    };
 
     const { data, setData, patch, processing, errors } = useForm({
-        request_type: applicantInfo.request_type || assignment.request_type || '',
-        employee_number: applicantInfo.employee_number || assignment.employee_number || '',
-        manufacturer: applicantInfo.manufacturer || assignment.manufacturer || '',
-        product_name: applicantInfo.product_name || assignment.product_name || '',
-        model: applicantInfo.model || assignment.model || '',
-        serial_no: applicantInfo.serial_no || assignment.serial_number || '',
-        maintenance_deadline: applicantInfo.maintenance_deadline || assignment.maintenance_deadline || '',
+        request_type: applicantInfo.request_type || serverRdRequest.request_type || '',
+        employee_number: applicantInfo.employee_number || serverRdRequest.user?.employee_number || '',
+        manufacturer: applicantInfo.manufacturer || serverRdRequest.manufacturer || '',
+        product_name: applicantInfo.product_name || serverRdRequest.product_name || '',
+        model: applicantInfo.model || serverRdRequest.model || '',
+        serial_no: applicantInfo.serial_no || serverRdRequest.serial_no || '',
+        // 日付を必ず YYYY-MM-DD 形式に変換して渡す
+        maintenance_deadline: formatDate(applicantInfo.maintenance_deadline || serverRdRequest.maintenance_deadline || ''),
     });
 
     const handleSubmit = (e) => {
         e.preventDefault();
-        patch(route('admin.distributions.server-nw.update', assignment.id));
+        patch(route('admin.distributions.server-nw.detail-index.update', serverRdRequest.id));
     };
 
     return (
@@ -130,7 +143,7 @@ export default function ServerNwEdit({ auth, assignment }) {
                             </div>
                         </div>
 
-                        {/* アクションボタン（更新 ＆ キャンセルリンク） */}
+                        {/* アクションボタン */}
                         <div className="flex items-center justify-end space-x-4 mt-6">
                             <Link
                                 href={route('admin.distributions.server-nw.detail-index')}

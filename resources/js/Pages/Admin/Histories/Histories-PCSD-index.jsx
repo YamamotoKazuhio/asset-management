@@ -6,15 +6,17 @@ export default function HistoriesIndex({ auth, histories, title }) {
     // 検索クエリ用のステート
     const [searchQuery, setSearchQuery] = useState('');
 
-    // データの絞り込み（申請者名や管理番号などで簡易検索）
+    // データの絞り込み（申請者名や管理番号、社員番号などで簡易検索）
     const filteredHistories = (histories || []).filter((item) => {
         const query = searchQuery.toLowerCase();
         const userName = item.user?.name || item.user_name || item.applicant_name || '';
+        const employeeNumber = item.user?.employee_number || item.applicant_data?.employee_number || '';
         const mgmtNumber = item.hardware?.management_number || item.management_number || '';
         const requestType = item.request_type || item.type || '';
 
         return (
             userName.toLowerCase().includes(query) ||
+            employeeNumber.toLowerCase().includes(query) ||
             mgmtNumber.toLowerCase().includes(query) ||
             requestType.toLowerCase().includes(query)
         );
@@ -48,7 +50,7 @@ export default function HistoriesIndex({ auth, histories, title }) {
                                         type="text"
                                         value={searchQuery}
                                         onChange={(e) => setSearchQuery(e.target.value)}
-                                        placeholder="申請者名や管理番号で検索..."
+                                        placeholder="社員番号、申請者名や管理番号で検索..."
                                         className="w-full border-gray-300 focus:border-indigo-500 focus:ring-indigo-500 rounded-md shadow-sm text-sm"
                                     />
                                 </div>
@@ -73,6 +75,7 @@ export default function HistoriesIndex({ auth, histories, title }) {
                                         <tr>
                                             <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">ID</th>
                                             <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">申請種別</th>
+                                            <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">社員番号</th>
                                             <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">申請者</th>
                                             <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">管理番号 / 対象</th>
                                             <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">ステータス</th>
@@ -83,6 +86,7 @@ export default function HistoriesIndex({ auth, histories, title }) {
                                         {filteredHistories.length > 0 ? (
                                             filteredHistories.map((item) => {
                                                 const userName = item.user?.name || item.user_name || item.applicant_name || '-';
+                                                const employeeNumber = item.user?.employee_number || item.applicant_data?.employee_number || '-';
                                                 const managementNo = item.hardware?.management_number || item.management_number || item.software?.management_number || '-';
                                                 const reqType = item.request_type || item.type || '一般申請';
                                                 const status = item.status || '完了';
@@ -100,6 +104,9 @@ export default function HistoriesIndex({ auth, histories, title }) {
                                                             </span>
                                                         </td>
                                                         <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-700">
+                                                            {employeeNumber}
+                                                        </td>
+                                                        <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-700">
                                                             {userName}
                                                         </td>
                                                         <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-700">
@@ -111,14 +118,14 @@ export default function HistoriesIndex({ auth, histories, title }) {
                                                             </span>
                                                         </td>
                                                         <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
-                                                            {item.updated_at ? new Date(item.updated_at).toLocaleDateString() : '-'}
+                                                            {item.updated_at ? new Date(item.updated_at).toLocaleString() : '-'}
                                                         </td>
                                                     </tr>
                                                 );
                                             })
                                         ) : (
                                             <tr>
-                                                <td colSpan="6" className="px-6 py-4 text-center text-sm text-gray-500">
+                                                <td colSpan="7" className="px-6 py-4 text-center text-sm text-gray-500">
                                                     履歴データはありません。
                                                 </td>
                                             </tr>
@@ -126,7 +133,6 @@ export default function HistoriesIndex({ auth, histories, title }) {
                                     </tbody>
                                 </table>
                             </div>
-
                         </div>
                     </div>
                 </div>

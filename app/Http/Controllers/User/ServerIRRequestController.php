@@ -19,24 +19,18 @@ class ServerIRRequestController extends Controller
 
     public function serverIndex()
     {
+        $completedStatuses = ['completed', 'done', '対応完了', 'processed', 'finished', '完了'];
+
+        // データベース層で server または network のカテゴリを持つもの、かつ未完了のものだけを取得する
         $assignments = HardwareAssignment::with(['hardware', 'user', 'networkDevice'])
             ->where('user_id', Auth::id())
+            ->whereNotIn('status', $completedStatuses)
+            ->where(function ($query) {
+                $query->whereJsonContains('applicant_info->category', 'server')
+                      ->orWhereJsonContains('applicant_info->category', 'network');
+            })
             ->latest()
-            ->get()
-            ->filter(function ($assignment) {
-                $completedStatuses = ['completed', 'done', '対応完了', 'processed', 'finished', '完了'];
-                if (in_array($assignment->status, $completedStatuses)) {
-                    return false;
-                }
-
-                $data = $assignment->applicant_info ?? [];
-                $requestType = $data['request_type'] ?? null;
-                $isReturn = in_array($assignment->status, ['return_pending', 'return_waiting', 'returned']);
-
-                $isIrRequestType = in_array($requestType, ['設置申請', '撤去申請']);
-
-                return $isIrRequestType || $isReturn;
-            });
+            ->get();
 
         $formattedAssignments = $assignments->map(function ($assignment) {
             $data = $assignment->applicant_info ?? [];

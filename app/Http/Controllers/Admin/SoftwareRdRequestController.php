@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Models\SoftwareRdRequest;
 use App\Models\Software;
+use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
 use Illuminate\Http\RedirectResponse;
@@ -17,21 +18,39 @@ class SoftwareRdRequestController extends Controller
      */
     public function index(): Response
     {
-        // 登録申請一覧
+        // 登録申請一覧（完了・承認済みなどのステータスを除外する）
         $registerRequests = SoftwareRdRequest::with(['user', 'software'])
             ->where('request_type', 'ソフトウェア登録申請')
+            ->whereNotIn('status', ['approved', 'returned', 'completed', '完了', '作業完了', '撤去完了', 'dispose_completed'])
             ->latest()
             ->get();
 
-        // 滅却申請一覧
+        // 滅却申請一覧（完了・承認済みなどのステータスを除外する）
         $disposeRequests = SoftwareRdRequest::with(['user', 'software'])
             ->where('request_type', 'ソフトウェア滅却申請')
+            ->whereNotIn('status', ['approved', 'returned', 'completed', '完了', '作業完了', '撤去完了', 'dispose_completed'])
             ->latest()
             ->get();
 
         return Inertia::render('Admin/Softwares/Requests_RD/Index', [
             'registerRequests' => $registerRequests,
             'disposeRequests'  => $disposeRequests,
+        ]);
+    }
+
+    /**
+     * ソフトウェア登録・滅却申請の履歴一覧画面を表示
+     */
+    public function history(Request $request): Response
+    {
+        $histories = SoftwareRdRequest::with(['user', 'software'])
+            ->whereIn('status', ['approved', 'returned', 'completed', '完了', '作業完了', '撤去完了', 'dispose_completed'])
+            ->latest()
+            ->get();
+
+        return Inertia::render('Admin/Histories/Histories-SoftwareRD-Index', [
+            'histories' => $histories,
+            'title'     => 'ソフトウェア登録・滅却申請管理 履歴一覧',
         ]);
     }
 
@@ -86,6 +105,7 @@ class SoftwareRdRequestController extends Controller
             $request->update([
                 'software_id' => $software->id,
                 'status'      => 'approved',
+        
             ]);
         });
 
@@ -105,7 +125,7 @@ class SoftwareRdRequestController extends Controller
             }
 
             $request->update([
-                'status' => 'returned',
+                'status' => 'completed',
             ]);
         });
 
@@ -118,7 +138,9 @@ class SoftwareRdRequestController extends Controller
      */
     public function destroy(SoftwareRdRequest $request): RedirectResponse
     {
-        $request->delete();
+        $request->update([
+            'status' => 'completed',
+        ]);
         return back();
     }
 }

@@ -8,7 +8,7 @@ use App\Models\HardwareAssignment;
 use App\Models\NetworkDevice;
 use Illuminate\Support\Facades\Auth;
 
-class DashboardController extends Controller
+class EquipmentOwnedController extends Controller
 {
     /**
      * ユーザーの保有機器一覧を表示する（ホーム画面）
@@ -74,7 +74,7 @@ class DashboardController extends Controller
             ];
         });
 
-        return inertia('User/Dashboard', [
+        return inertia('User/EquipmentOwned_List', [
             'myHardwares' => $formattedHardwares,
             'requests'    => $requests,
         ]);
@@ -118,7 +118,7 @@ class DashboardController extends Controller
             ];
         });
 
-        return inertia('User/Dashboard', [
+        return inertia('User/EquipmentOwned_List', [
             'myHardwares' => $formattedHardwares,
         ]);
     }

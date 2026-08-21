@@ -5,7 +5,9 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Models\HardwareAssignment;
 use App\Models\Hardware;
+use App\Models\Software;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Schema;
 use Inertia\Inertia;
 
 class PcSmartdeviceDistributionController extends Controller
@@ -13,11 +15,11 @@ class PcSmartdeviceDistributionController extends Controller
     /**
      * PC・スマートデバイス用の配布・返却一覧画面を表示
      */
-   public function index(Request $request)
+    public function index(Request $request)
     {
-        // 1. 配布申請（返却系ステータス、および完了(completed)のものを除外して一覧から隠す）
+        // 1. 配布申請（返却系ステータス、および完了(completed/closed)のものを除外して一覧から隠す）
         $assignments = HardwareAssignment::with(['hardware', 'user'])
-            ->whereNotIn('status', ['return_pending', 'return_waiting', 'returned', 'completed'])
+            ->whereNotIn('status', ['return_pending', 'return_waiting', 'returned', 'completed', 'closed'])
             ->latest()
             ->get()
             ->filter(function ($assignment) {
@@ -78,9 +80,9 @@ class PcSmartdeviceDistributionController extends Controller
     }
 
     /**
-     * 配布申請の準備（編集）画面を表示
+     * 配布申請の編集・対応画面を表示
      */
-    public function prepare(Request $request, $id)
+    public function edit(Request $request, $id)
     {
         $assignment = HardwareAssignment::with(['hardware', 'user'])->findOrFail($id);
         
@@ -98,7 +100,7 @@ class PcSmartdeviceDistributionController extends Controller
             ->where('status', '配布待ち')
             ->get();
 
-        return Inertia::render('Admin/Hardwares/Distributions/PC-smartdevice/Prepare', [
+        return Inertia::render('Admin/Hardwares/Distributions/PC-smartdevice/Edit', [
             'assignment' => $assignment,
             'hardwares' => $hardwares,
             'applicant_info' => $info,
@@ -107,6 +109,7 @@ class PcSmartdeviceDistributionController extends Controller
 
     /**
      * 完了処理（受け取り済み・配布完了）
+     * PC・スマートデバイスの配布申請に対して、ハードウェア台帳への情報書き込みと、Windows 11 Enterprise のライセンス自動割り当てを行う
      */
     public function complete(Request $request, $id)
     {
@@ -131,9 +134,42 @@ class PcSmartdeviceDistributionController extends Controller
                 'hardware_id' => $hardwareId,
                 'status' => 'completed',
             ]);
+
+            // ==========================================
+            // 3. ID=11 (Windows 11 Enterprise) のライセンス自動割り当て
+            // ==========================================
+            $category = strtolower($assignment->applicant_info['category'] ?? $assignment->category ?? 'pc');
+            
+            // 配布された機器がPCの場合のみ処理を実行
+            if ($category === 'pc' && $assignment->user_id) {
+                $softwareId = 11; // Windows 11 Enterprise のID
+                $software = Software::with('assignments')->find($softwareId);
+
+                if ($software) {
+                    // 既にこのユーザーにライセンスが割り当てられていないか確認
+                    $alreadyAssigned = $software->assignments->contains('user_id', $assignment->user_id);
+
+                    if (!$alreadyAssigned) {
+                        // ライセンスの空き（総数 > 現在の割り当て数）があるかチェック
+                        if ($software->assignments->count() < $software->total_licenses) {
+                            
+                            // ソフトウェアのアサインメントテーブルへ登録
+                            \App\Models\SoftwareAssignment::create([
+                                'software_id' => $software->id,
+                                'user_id'     => $assignment->user_id,
+                                'assigned_at' => now(),
+                            ]);
+
+                            // ソフトウェア側の使用済みライセンス数（used_licenses）を更新
+                            $software->increment('used_licenses');
+                        }
+                    }
+                }
+            }
+            // ==========================================
         }
 
-        return redirect()->back()->with('message', '配布処理を完了し、機器台帳を更新しました。');
+        return redirect()->route('admin.distributions.pc-smartdevice.index')->with('message', '配布処理を完了し、機器台帳およびWindows 11ライセンスを割り当てました。');
     }
 
     /**
@@ -143,20 +179,50 @@ class PcSmartdeviceDistributionController extends Controller
     {
         $assignment = HardwareAssignment::findOrFail($assignmentId);
         $newStatus = $request->input('status', 'in_progress');
+        
+        // ステータスが completed もしくは closed に更新される場合、必要に応じた紐付け処理を安全に行う
+        if (in_array($newStatus, ['completed', 'closed'])) {
+            $hardwareId = $assignment->hardware_id;
+            if ($hardwareId) {
+                $hardware = Hardware::find($hardwareId);
+                if ($hardware && $hardware->status !== '利用中') {
+                    $hardware->update([
+                        'status' => '利用中',
+                        'user_id' => $assignment->user_id,
+                        'employee_number' => $assignment->user?->employee_number ?? $assignment->applicant_info['employee_number'] ?? null,
+                        'user' => $assignment->user?->name ?? $assignment->applicant_info['user_name'] ?? null,
+                        'department' => $assignment->user?->department ?? $assignment->applicant_info['department'] ?? null,
+                        'location' => $assignment->applicant_info['location'] ?? null,
+                    ]);
+                }
+            }
+        }
+
         $assignment->update(['status' => $newStatus]);
 
         return redirect()->back()->with('message', 'ステータスを更新しました。');
     }
 
     /**
-     * 申請内容の更新
+     * 申請内容の更新（編集画面から一時保存して一覧画面へ戻る処理）
      */
     public function update(Request $request, $assignmentId)
     {
         $assignment = HardwareAssignment::findOrFail($assignmentId);
-        $assignment->update($request->all());
 
-        return redirect()->back()->with('message', '申請内容を更新しました。');
+        // 編集画面からの入力を反映して一時保存し、ステータスを「配布処理待ち (ready)」にする
+        $assignment->update([
+            'hardware_id' => $request->input('hardware_id'),
+            'status' => 'ready', // 一時保存時は「配布処理待ち」に遷移
+            'applicant_info' => array_merge($assignment->applicant_info ?? [], [
+                'department' => $request->input('department'),
+                'location' => $request->input('location'),
+                'employee_number' => $request->input('employee_number'),
+                'user_name' => $request->input('applicant_name'),
+            ])
+        ]);
+
+        return redirect()->route('admin.distributions.pc-smartdevice.index')->with('message', '申請内容を一時保存しました（配布処理待ち）。');
     }
 
     /**
@@ -232,17 +298,47 @@ class PcSmartdeviceDistributionController extends Controller
             ]);
         }
 
-        return redirect()->back()->with('message', '返却を完了し、機器台帳を更新しました。');
+        // ==========================================
+        // 4. 【追加】ID=11 (Windows 11 Enterprise) のライセンス返却処理
+        // ==========================================
+        if ($assignment->user_id) {
+            $softwareId = 11; // Windows 11 Enterprise のID
+            $software = Software::find($softwareId);
+
+            if ($software) {
+                // このユーザーに紐づいているソフトウェアのアサインメント情報を検索
+                $softwareAssignment = \App\Models\SoftwareAssignment::where('software_id', $softwareId)
+                    ->where('user_id', $assignment->user_id)
+                    ->first();
+
+                if ($softwareAssignment) {
+                    // アサインメントレコードを削除（Show.jsx のスロットが空きに戻る）
+                    $softwareAssignment->delete();
+
+                    // 使用ライセンス数（used_licenses）を1つ減らす
+                    if ($software->used_licenses > 0) {
+                        $software->decrement('used_licenses');
+                    }
+                }
+            }
+        }
+        // ==========================================
+
+        return redirect()->back()->with('message', '返却を完了し、機器台帳およびWindows 11ライセンスを解放しました。');
     }
 
     /**
-     * 返却確定（レコード削除等）
+     * 返却確定（管理画面からの最終削除/完了処理）
      */
     public function finalizeReturn($id)
     {
         $assignment = HardwareAssignment::findOrFail($id);
-        $assignment->delete();
+        
+        // ステータスを 'completed' にして管理画面の一覧から隠す
+        $assignment->update([
+            'status' => 'completed', 
+        ]);
 
-        return redirect()->back()->with('message', '返却レコードを削除しました。');
+        return redirect()->back()->with('message', '返却処理を完了し、履歴に保存しました。');
     }
 }

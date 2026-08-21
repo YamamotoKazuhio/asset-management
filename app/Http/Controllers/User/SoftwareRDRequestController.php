@@ -16,9 +16,10 @@ class SoftwareRDRequestController extends Controller
     {
         $user = Auth::user();
         
-        // ログインユーザーのソフトウェア登録・滅却申請一覧を取得
+        // ログインユーザーのソフトウェア登録・滅却申請一覧を取得（非表示になっていないもののみ）
         $requests = SoftwareRdRequest::with(['software', 'user'])
             ->where('user_id', $user->id)
+            ->where('is_hidden', false)
             ->latest()
             ->get();
 
@@ -26,11 +27,14 @@ class SoftwareRDRequestController extends Controller
             $software = $item->software;
 
             $statusMap = [
-                'pending'        => '承認待ち',
-                'return_pending' => '返却承認待ち',
-                'approved'       => '承認済み',
-                'rejected'       => '却下',
-                'returned'       => '返却済み',
+                'pending'           => '承認待ち',
+                'return_pending'    => '返却承認待ち',
+                'processing'        => '処理中',
+                'approved'          => '承認済み',
+                'completed'         => '完了',
+                'rejected'          => '却下',
+                'returned'          => '滅却済み',
+                'dispose_completed' => '滅却完了',
             ];
 
             return [
@@ -46,6 +50,7 @@ class SoftwareRDRequestController extends Controller
                 'name'                 => $item->name ?? Auth::user()->name,
                 'department'           => $item->department ?? Auth::user()->department,
                 'status'               => $statusMap[$item->status] ?? $item->status,
+                'raw_status'           => $item->status,
                 'created_at'           => $item->created_at,
             ];
         });
@@ -71,8 +76,6 @@ class SoftwareRDRequestController extends Controller
             'manufacturer'         => 'required|string|max:255',
             'product_name'         => 'required|string|max:255',
             'version'              => 'nullable|string|max:255',
-            // softwares テーブルの serial_no カラムに既に存在する場合はエラーにする
-            // （必要に応じて軟削除などを除外するため unique:softwares,serial_no などに合わせる）
             'serial_no'            => 'nullable|string|max:255|unique:softwares,serial_no',
             'license_key'          => 'nullable|string|max:255',
             'license_count'        => 'nullable|integer',
@@ -109,6 +112,7 @@ class SoftwareRDRequestController extends Controller
 
         return redirect()->route('requests.software_rd_list')->with('message', 'ソフトウェアの登録申請を行いました。');
     }
+
     // 滅却申請フォーム表示
     public function createDispose()
     {
@@ -159,5 +163,16 @@ class SoftwareRDRequestController extends Controller
         $assignment->delete();
 
         return redirect()->route('requests.software_rd_list')->with('message', '申請を取り消しました。');
+    }
+
+    // 「確認済み」をクリックした際にデータを削除せず非表示にする処理
+    public function hideRequest($id)
+    {
+        $request = SoftwareRdRequest::where('user_id', auth()->id())->findOrFail($id);
+        
+        $request->is_hidden = true;
+        $request->save();
+
+        return redirect()->back()->with('success', '申請を非表示にしました。');
     }
 }

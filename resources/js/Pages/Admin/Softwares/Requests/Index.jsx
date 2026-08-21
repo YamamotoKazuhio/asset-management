@@ -10,6 +10,7 @@ export default function Index({ auth, requests = [], returnRequests = [] }) {
         pending: { label: "申請受領待ち", color: "bg-yellow-100 text-yellow-800" },
         processing: { label: "処理中", color: "bg-blue-100 text-blue-800" },
         approved: { label: "承認済み", color: "bg-green-100 text-green-800" },
+        completed: { label: "完了", color: "bg-green-100 text-green-800" },
         out_of_licenses: { label: "ライセンスなし", color: "bg-red-100 text-red-800" },
         returned: { label: "返却処理済み", color: "bg-gray-200 text-gray-800" },
     };
@@ -37,6 +38,13 @@ export default function Index({ auth, requests = [], returnRequests = [] }) {
         }
     };
 
+    // 確認済み（非表示）処理
+    const handleHide = (id) => {
+        if (confirm('この項目を確認済み（非表示）にしますか？')) {
+            router.patch(route('admin.software-requests.hide', id));
+        }
+    };
+
     return (
         <AuthenticatedLayout user={auth.user}>
             <Head title="ソフトウェア配布・返却管理" />
@@ -44,9 +52,17 @@ export default function Index({ auth, requests = [], returnRequests = [] }) {
             <div className="py-12 max-w-7xl mx-auto sm:px-6 lg:px-8">
                 <h1 className="text-2xl font-bold mb-6">ソフトウェア配布・返却申請管理</h1>
                 
-                <div className="mb-6">
-                    <Link href={route('admin.dashboard.management')} className="text-indigo-600 hover:text-indigo-900 underline">
+                <div className="mb-6 flex justify-between items-center">
+                    <Link href={route('admin.dashboard.management')} 
+                    className="text-indigo-600 hover:text-indigo-900 underline">
                         管理者の管理項目へ戻る
+                    </Link>
+    
+                    <Link 
+                        href={route('admin.software-management.history')} 
+                        className="bg-indigo-600 text-white px-4 py-2 rounded hover:bg-indigo-700 text-sm"
+                    >
+                        履歴一覧を見る
                     </Link>
                 </div>
 
@@ -103,15 +119,26 @@ export default function Index({ auth, requests = [], returnRequests = [] }) {
                                                     {displayStatus === 'out_of_licenses' && (
                                                         <button onClick={() => router.delete(route('admin.software-requests.destroy', item.id))} className="text-red-600 hover:underline">却下(削除)</button>
                                                     )}
+                                                    {/* 承認済み・完了状態などの場合に一覧から非表示にするボタン */}
+                                                    {(displayStatus === 'approved' || displayStatus === 'completed') && (
+                                                        <button onClick={() => handleHide(item.id)} className="text-gray-600 hover:underline bg-red-100 text-red-800 px-2 py-1 rounded">確認済み(非表示)</button>
+                                                    )}
                                                     <Link href={route('admin.software-requests.detail', item.id)} className="text-gray-600 hover:underline">詳細</Link>
                                                 </>
                                             )}
 
                                             {/* 返却タブの操作 */}
                                             {activeTab === 'return' && (
-                                                <button onClick={() => handleApproveReturn(item.id)} className="text-green-600 font-bold hover:underline">
-                                                    返却を承認する
-                                                </button>
+                                                <>
+                                                    {displayStatus !== 'returned' && (
+                                                        <button onClick={() => handleApproveReturn(item.id)} className="text-green-600 font-bold hover:underline">
+                                                            返却を承認する
+                                                        </button>
+                                                    )}
+                                                    {displayStatus === 'returned' && (
+                                                        <button onClick={() => handleHide(item.id)} className="text-gray-600 hover:underline bg-gray-100 px-2 py-1 rounded">確認済み(非表示)</button>
+                                                    )}
+                                                </>
                                             )}
                                         </td>
                                     </tr>

@@ -16,6 +16,7 @@ class HardwareAssignment extends Model
         'ip_id',
         'assigned_ip',
         'assigned_table',
+        'user_hidden_at',
     ];
 
     protected $casts = [

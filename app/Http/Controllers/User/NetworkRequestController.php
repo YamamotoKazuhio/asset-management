@@ -16,12 +16,25 @@ class NetworkRequestController extends Controller
     {
         $user = $request->user();
 
-        // ログインユーザーに紐づく「利用申請(network)」と「返却申請(network_return)」の両方を取得する
+        // ログインユーザーに紐づく「利用申請(network)」と「返却申請(network_return)」を取得
+        // ※ ユーザーが確認完了して非表示（closed）にしたものは除外する
         $networkRequests = \App\Models\HardwareAssignment::with('hardware')
             ->where('user_id', $user->id)
-            ->whereIn('request_type', ['network', 'network_return']) // 条件を修正
+            ->whereIn('request_type', ['network', 'network_return'])
+            ->where('status', '!=', 'closed')
             ->latest()
             ->get();
+
+        // 各申請のハードウェア管理番号に対応する network_devices の IPアドレスを取得して付与する
+        $networkRequests->each(function ($req) {
+            $managementNumber = $req->hardware->management_number ?? null;
+            if ($managementNumber) {
+                $networkDevice = NetworkDevice::where('management_number', $managementNumber)->first();
+                $req->ip_address = $networkDevice ? $networkDevice->ip_address : null;
+            } else {
+                $req->ip_address = null;
+            }
+        });
 
         return Inertia::render('User/Network/NetworkMenu', [
             'networkRequests' => $networkRequests,
@@ -74,7 +87,7 @@ class NetworkRequestController extends Controller
         $request->validate([
             'device_type' => 'required|in:pc,server',
             'device_id'   => 'required',
-            'network_env' => 'required',
+            'network_env' => 'nullable',
         ]);
 
         $user = $request->user();
@@ -122,7 +135,6 @@ class NetworkRequestController extends Controller
         // 各ハードウェアの管理番号に対応する network_devices の IPアドレスを取得して付与する
         $hardwares->each(function ($hardware) {
             $networkDevice = NetworkDevice::where('management_number', $hardware->management_number)->first();
-            // ネットワーク機器台帳に登録されているIPアドレスをオブジェクトに追加
             $hardware->ip_address = $networkDevice ? $networkDevice->ip_address : null;
         });
 
@@ -154,5 +166,21 @@ class NetworkRequestController extends Controller
         ]);
 
         return redirect()->route('requests.network.list')->with('success', 'ネットワーク廃止（返却）申請を送信しました。');
+    }
+
+    // 7. ネットワーク申請の完了処理（確認済みとして双方の画面から非表示にする）
+    public function complete(Request $request, $id)
+    {
+        $user = $request->user();
+
+        $networkRequest = \App\Models\HardwareAssignment::where('id', $id)
+            ->where('user_id', $user->id)
+            ->firstOrFail();
+
+        // ステータスを 'closed' に更新することで、管理者・ユーザー双方の画面から非表示にする（DBのデータは保持）
+        $networkRequest->status = 'closed';
+        $networkRequest->save();
+
+        return redirect()->route('requests.network.list')->with('success', 'ネットワーク申請の完了を確認しました。');
     }
 }

@@ -101,22 +101,28 @@ export default function NetworkRequestIndex({ auth, networkRequests }) {
 
     return (
         <AuthenticatedLayout user={auth.user}>
-            <Head title="ネットワーク申請承認一覧" />
+            <Head title="ネットワーク申請管理" />
 
             <div className="max-w-7xl mx-auto p-6 lg:p-8">
-                {/* 戻るボタン */}
-                <div className="mb-6">
+                <h1 className="text-2xl font-bold mb-6 text-gray-800">ネットワーク申請管理</h1>
+                
+                {/* 戻るボタンおよび履歴へのリンク */}
+                <div className="mb-6 flex justify-between items-center">
                     <Link 
                         href={route('admin.dashboard.management')} 
-                        className="inline-flex items-center text-gray-600 hover:text-gray-900 font-medium transition"
+                        className="text-indigo-600 hover:text-indigo-900 underline"
                     >
-                        <span className="mr-2">←</span> 管理者ダッシュボードへ戻る
+                        管理者ダッシュボードへ戻る
+                    </Link>
+                    <Link 
+                        href={route('admin.network-requests.histories')} 
+                        className="bg-indigo-600 text-white px-4 py-2 rounded hover:bg-indigo-700 text-sm"
+                    >
+                        履歴一覧
                     </Link>
                 </div>
 
                 <div className="bg-white overflow-hidden shadow-sm sm:rounded-lg p-6">
-                    <h1 className="text-2xl font-bold mb-6 text-gray-800">ネットワーク申請承認一覧</h1>
-
                     {/* 利用申請 / 廃止（返却）申請 の切り替えタグ */}
                     <div className="flex border-b border-gray-200 mb-6">
                         <button

@@ -13,6 +13,15 @@ export default function NetworkMenu({ auth, networkRequests }) {
         }
     };
 
+    // 完了処理のハンドラー（クリックすることで双方の画面から非表示にする）
+    const handleComplete = (id) => {
+        if (confirm('このネットワーク設定の完了を確認しますか？確認すると一覧から非表示になります。')) {
+            router.post(route('requests.network.complete', id), {}, {
+                preserveScroll: true,
+            });
+        }
+    };
+
     // ステータスを日本語に変換する関数
     const translateStatus = (status) => {
         switch (status) {
@@ -92,11 +101,12 @@ export default function NetworkMenu({ auth, networkRequests }) {
                                 <table className="min-w-full divide-y divide-gray-200">
                                     <thead className="bg-gray-50">
                                         <tr>
-                                            <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">申請日時</th>
+                                            <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">申請日</th>
                                             <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">申請区分</th>
                                             <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">管理番号</th>
                                             <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">対象機器</th>
                                             <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">接続環境</th>
+                                            <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">利用IPアドレス</th>
                                             <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">ステータス</th>
                                             <th className="px-6 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">操作</th>
                                         </tr>
@@ -104,9 +114,9 @@ export default function NetworkMenu({ auth, networkRequests }) {
                                     <tbody className="bg-white divide-y divide-gray-200">
                                         {networkRequests.map((req) => (
                                             <tr key={req.id}>
-                                                {/* 申請日時 */}
+                                                {/* 申請日 */}
                                                 <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
-                                                    {new Date(req.created_at).toLocaleString()}
+                                                    {req.created_at ? new Date(req.created_at).toLocaleDateString() : '-'}
                                                 </td>
                                                 {/* 申請区分 */}
                                                 <td className="px-6 py-4 whitespace-nowrap text-sm font-medium">
@@ -130,7 +140,11 @@ export default function NetworkMenu({ auth, networkRequests }) {
                                                         ? (req.remark ? `理由: ${req.remark}` : '返却申請')
                                                         : (req.assigned_table === 'server' ? 'サーバー室' : (req.assigned_table === 'firewall' ? 'FW下' : (req.assigned_table ?? 'FW下')))}
                                                 </td>
-                                                {/* ステータス（日本語化） */}
+                                                {/* 利用IPアドレス */}
+                                                <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500 font-mono">
+                                                    {req.assigned_ip ?? req.hardware?.ip_address ?? req.ip_address ?? '-'}
+                                                </td>
+                                                {/* ステータス */}
                                                 <td className="px-6 py-4 whitespace-nowrap text-sm">
                                                     <span className={`px-2 inline-flex text-xs leading-5 font-semibold rounded-full ${getStatusBadgeStyle(req.status)}`}>
                                                         {translateStatus(req.status)}
@@ -144,6 +158,15 @@ export default function NetworkMenu({ auth, networkRequests }) {
                                                             className="text-red-600 hover:text-red-900 bg-red-50 hover:bg-red-100 px-3 py-1 rounded-md text-xs transition"
                                                         >
                                                             取り消し
+                                                        </button>
+                                                    )}
+                                                    {/* 管理者側で処理が完了しステータスが 'completed' になった場合に「完了」ボタンを表示 */}
+                                                    {req.status === 'completed' && (
+                                                        <button
+                                                            onClick={() => handleComplete(req.id)}
+                                                            className="text-green-600 hover:text-green-900 bg-green-50 hover:bg-green-100 px-3 py-1 rounded-md text-xs transition"
+                                                        >
+                                                            完了
                                                         </button>
                                                     )}
                                                 </td>

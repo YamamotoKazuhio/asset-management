@@ -22,6 +22,7 @@ class ServerRDRequestController extends Controller
         // 専用テーブルからログインユーザーのデータを取得
         $assignments = ServerRdRequest::with(['hardware', 'user'])
             ->where('user_id', Auth::id())
+            ->whereNotIn('status', ['completed', '完了', 'returned', '返却済み']) // ← 完了系ステータスを除外
             ->latest()
             ->get();
 
@@ -34,11 +35,17 @@ class ServerRDRequestController extends Controller
 
             // ステータスを日本語に変換
             $statusMap = [
-                'pending'        => '承認待ち',
-                'return_pending' => '返却承認待ち',
-                'approved'       => '承認済み',
-                'rejected'       => '却下',
-                'returned'       => '返却済み',
+                'pending'          => '承認待ち',
+                'unprocessed'      => '未対応',
+                '0'                => '未対応',
+                'processing'       => '対応中',
+                'approval_pending' => '承認待ち',
+                'return_pending'   => '返却承認待ち',
+                'approved'         => '承認済み',
+                'rejected'         => '却下',
+                'returned'         => '返却済み',
+                'completed'        => '完了',
+                'working'          => '対応中',
             ];
             $japaneseStatus = $statusMap[$assignment->status] ?? $assignment->status;
 
@@ -100,11 +107,20 @@ class ServerRDRequestController extends Controller
 
     public function serverDisposeCreate()
     {
+        $user = Auth::user();
+
         $hardwares = Hardware::where('category', 'server')
-            ->where('status', '未設定')
+            ->whereIn('status', ['未設置', '未設定', '稼働中', '設置済み', '保管中'])
+            ->where(function ($query) use ($user) {
+                // 社員番号またはユーザーIDが一致するものを対象にする
+                if (!empty($user->employee_number)) {
+                    $query->where('employee_number', $user->employee_number);
+                }
+                $query->orWhere('user_id', $user->id);
+            })
             ->get();
 
-        return inertia('User/Requests_RD/DisposeCreate', [
+        return inertia('User/Requests_RD/ReturnCreate', [
             'hardwares' => $hardwares,
         ]);
     }

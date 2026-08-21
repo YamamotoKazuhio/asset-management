@@ -18,8 +18,12 @@ class UserSoftwareController extends Controller
      */
     public function index()
     {
-        // ソフトウェアとユーザー情報をあわせて取得
-        $query = SoftwareRequest::with(['software', 'user'])->latest();
+        // ユーザー側の非表示フラグが false または null のものを取得するように条件を修正
+        $query = SoftwareRequest::with(['software', 'user'])
+            ->where(function($q) {
+                $q->where('user_is_hidden', false)->orWhereNull('user_is_hidden');
+            })
+            ->latest();
 
         // 管理者でない場合は自分の申請のみに絞り込む
         if (!Auth::user()->is_admin) {
@@ -31,13 +35,13 @@ class UserSoftwareController extends Controller
             if ($req->status === 'pending' && $req->software) {
                 // ライセンス残数 = 合計 - 使用済み
                 $remaining = $req->software->total_licenses - $req->software->used_licenses;
-            
+
                 // 残数が0以下であれば却下フラグを立てる
                 $req->is_out_of_stock = ($remaining <= 0);
             } else {
                 $req->is_out_of_stock = false;
             }
-        
+
             return $req;
         });
 
@@ -96,6 +100,7 @@ class UserSoftwareController extends Controller
             'software_id' => $validated['software_id'],
             'type' => $validated['type'],
             'status' => 'pending',
+            'user_is_hidden' => false, // 初期値
         ]);
 
         // 共通ルートへリダイレクト
@@ -112,11 +117,29 @@ class UserSoftwareController extends Controller
         if (!Auth::user()->is_admin) {
             $query->where('user_id', Auth::id());
         }
-        
+
         $request = $query->findOrFail($id);
         $request->delete();
 
         // 共通ルートへリダイレクト
         return to_route('software-requests.index')->with('message', '申請を取り消しました');
+    }
+
+    /**
+     * 確認済み（非表示）処理
+     */
+    public function hide($id)
+    {
+        $query = SoftwareRequest::query();
+        if (!Auth::user()->is_admin) {
+            $query->where('user_id', Auth::id());
+        }
+
+        $request = $query->findOrFail($id);
+        
+        // ユーザー側の非表示フラグのみを更新する
+        $request->update(['user_is_hidden' => true]);
+
+        return to_route('software-requests.index')->with('message', '確認済みとして非表示にしました');
     }
 }

@@ -16,8 +16,10 @@ class NetworkApprovalController extends Controller
     // 申請一覧・承認画面
     public function index(Request $request)
     {
+        // 完了（completed）およびクローズ（closed）以外の進行中などの申請のみを取得する
         $requests = HardwareAssignment::with(['hardware', 'user'])
             ->whereIn('request_type', ['network', 'network_return'])
+            ->whereNotIn('status', ['completed', 'closed'])
             ->latest()
             ->get();
 

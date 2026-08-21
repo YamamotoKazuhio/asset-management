@@ -22,7 +22,7 @@ use App\Http\Controllers\User\{
     HardwareRequestController as UserHardwareRequestController,
     ServerIRRequestController,
     ServerRDRequestController,
-    DashboardController, 
+    EquipmentOwnedController, 
     UserSoftwareController,
     NetworkRequestController,
     SoftwareRDRequestController
@@ -37,7 +37,7 @@ Route::get('/', fn() => Inertia::render('TopPage'));
 Route::middleware(['auth', 'verified'])->group(function () {
 
     // 一般ユーザー用（AuthenticatedSessionControllerが参照するため 'dashboard' に設定）
-    Route::get('/dashboard', fn() => Inertia::render('User/UserDashboard'))->name('dashboard');
+    Route::get('/dashboard', fn() => redirect()->route('user.dashboard'))->name('dashboard');
     Route::get('/user-dashboard', fn() => Inertia::render('User/UserDashboard'))->name('user.dashboard');
 
     // --- プロフィール管理 ---
@@ -47,24 +47,26 @@ Route::middleware(['auth', 'verified'])->group(function () {
 
     // --- 一般ユーザー：ハードウェア申請管理（PC・スマートデバイス用） ---
     Route::get('/requests/pc-sd/list', [UserHardwareRequestController::class, 'index'])->name('requests.pc_sd_list');
-    Route::get('/requests/pc-sd/my-list', [DashboardController::class, 'myList'])->name('requests.pc_sd_my_list');
+    Route::get('/requests/pc-sd/my-list', [EquipmentOwnedController::class, 'myList'])->name('requests.pc_sd_my_list');
+    Route::patch('/requests/pc-sd/{id}/hide', [UserHardwareRequestController::class, 'hideRecord'])->name('requests.pc_sd_hide');
     Route::get('/requests/home', [UserHardwareRequestController::class, 'index'])->name('home');
     Route::get('/requests/pc-sd/create', [UserHardwareRequestController::class, 'create'])->name('requests.create');
     Route::get('/requests/pc-sd/return-create', [UserHardwareRequestController::class, 'returnCreate'])->name('requests.return_create');
     Route::post('/requests', [UserHardwareRequestController::class, 'store'])->name('requests.store');
-    Route::get('/requests/{id}/edit', [UserHardwareRequestController::class, 'edit'])->name('requests.edit');
-    Route::put('/requests/{id}', [UserHardwareRequestController::class, 'update'])->name('requests.update');
-    Route::delete('/requests/{id}', [UserHardwareRequestController::class, 'destroy'])->name('requests.destroy');
+    
+    // 編集・更新・削除ルート（URLを /requests/pc-sd/{id} に統一し、名前も競合しないよう修正）
+    Route::get('/requests/pc-sd/{id}/edit', [UserHardwareRequestController::class, 'edit'])->name('requests.pc_sd_edit');
+    Route::put('/requests/pc-sd/{id}', [UserHardwareRequestController::class, 'update'])->name('requests.pc_sd_update');
+    Route::delete('/requests/pc-sd/{id}', [UserHardwareRequestController::class, 'destroy'])->name('requests.pc_sd_destroy');
 
     // --- サーバー・NW機器関連（IR関連：ServerIRRequestController） ---
     Route::get('/requests/sv-nw/IR/menu', [ServerIRRequestController::class, 'serverOperationMenu'])->name('requests.server_operation_menu');
     Route::get('/requests/sv-nw/IR/list', [ServerIRRequestController::class, 'serverIndex'])->name('requests.server_list');
-    // 追加：管理者が処理した後の情報を確認できるユーザー用履歴ページ
     Route::get('/requests/sv-nw/IR/my-list', [ServerIRRequestController::class, 'serverMyList'])->name('requests.server_my_list');
     Route::get('/requests/sv-nw/IR/create', [ServerIRRequestController::class, 'serverCreate'])->name('requests.server_create');
     Route::post('/requests/sv-nw/IR/store', [ServerIRRequestController::class, 'serverStore'])->name('requests.server_store');
     Route::get('/requests/sv-nw/IR/removal', [ServerIRRequestController::class, 'serverRemovalCreate'])->name('requests.server_removal.create');
-    Route::post('/requests/sv-nw/IR/removal', [ServerIRRequestController::class, 'serverReturnStore'])->name('requests.server_return_create'); // 撤去保存用
+    Route::post('/requests/sv-nw/IR/removal', [ServerIRRequestController::class, 'serverReturnStore'])->name('requests.server_return_create');
     Route::get('/requests/sv-nw/IR/{id}/edit', [ServerIRRequestController::class, 'edit'])->name('requests.server_edit');
     Route::put('/requests/sv-nw/IR/{id}', [ServerIRRequestController::class, 'update'])->name('requests.server_update');
     Route::delete('/requests/sv-nw/IR/{id}', [ServerIRRequestController::class, 'destroy'])->name('requests.server_destroy');
@@ -74,8 +76,8 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::get('/requests/sv-nw/RD/list', [ServerRDRequestController::class, 'serverRdIndex'])->name('requests.server_rd_list');
     Route::get('/requests/sv-nw/RD/create', [ServerRDRequestController::class, 'serverRegisterCreate'])->name('requests.server_register_create');
     Route::post('/requests/server-register-store', [ServerRDRequestController::class, 'serverRegisterStore'])->name('requests.server_register_store');
-    Route::get('/requests/sv-nw/RD/return', [ServerRDRequestController::class, 'serverDisposeCreate'])->name('requests.server.dispose.create');
-    Route::post('/requests/server-menu/dispose', [ServerRDRequestController::class, 'serverDisposeStore'])->name('requests.server.dispose.store');
+    Route::get('/requests/sv-nw/RD/removal', [ServerRDRequestController::class, 'serverDisposeCreate'])->name('requests.serverRD_return_create');
+    Route::post('/requests/sv-nw/RD/removal', [ServerRDRequestController::class, 'serverDisposeStore'])->name('requests.serverRD_return_store');
     Route::get('/requests/sv-nw/RD/{id}/edit', [ServerRDRequestController::class, 'serverEdit'])->name('requests.server_rd_edit');
     Route::delete('/requests/sv-nw/RD/{id}', [ServerRDRequestController::class, 'destroy'])->name('requests.server_rd_destroy');
 
@@ -86,21 +88,24 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::get('/requests/network/return', [NetworkRequestController::class, 'returnCreate'])->name('requests.network.return.create');
     Route::post('/requests/network-return', [NetworkRequestController::class, 'returnStore'])->name('requests.network.return.store');
     Route::delete('/requests/network/{id}/cancel', [NetworkRequestController::class, 'destroy'])->name('requests.network.cancel');
+    Route::post('/requests/network/{id}/complete', [NetworkRequestController::class, 'complete'])->name('requests.network.complete');
 
     // --- 一般ユーザー：ソフトウェア申請管理 ---
     Route::get('/software/requests/order', [UserSoftwareController::class, 'index'])->name('software-requests.index');
     Route::get('/software/requests/order/create', [UserSoftwareController::class, 'create'])->name('software-requests.create');
     Route::post('/software-requests', [UserSoftwareController::class, 'store'])->name('software-requests.store');
     Route::delete('/software-requests/{id}', [UserSoftwareController::class, 'destroy'])->name('software-requests.destroy');
+    Route::patch('/software-requests/{id}/hide', [UserSoftwareController::class, 'hide'])->name('software-requests.hide'); // ★ 追加：一般ユーザー用の確認済み（非表示）ルート
     Route::get('/software/my-list', [UserSoftwareController::class, 'list'])->name('my_softwares.index');
 
-    // --- 一般ユーザー：ソフトウェア登録・滅却申請管理（追加分） ---
+    // --- 一般ユーザー：ソフトウェア登録・滅却申請管理 ---
     Route::get('/requests/software/RD/list', [SoftwareRDRequestController::class, 'index'])->name('requests.software_rd_list');
     Route::get('/requests/software/RD/create', [SoftwareRDRequestController::class, 'createRegister'])->name('requests.software_register_create');
     Route::post('/requests/software/RD/store', [SoftwareRDRequestController::class, 'storeRegister'])->name('requests.software_register_store');
     Route::get('/requests/software/RD/return', [SoftwareRDRequestController::class, 'createDispose'])->name('requests.software_return_create');
     Route::post('/requests/software/RD/return-store', [SoftwareRDRequestController::class, 'storeDispose'])->name('requests.software_return_store');
     Route::delete('/requests/software/RD/{id}', [SoftwareRDRequestController::class, 'destroy'])->name('requests.software_rd_destroy');
+    Route::patch('/requests/software/RD/{id}/hide', [SoftwareRDRequestController::class, 'hideRequest'])->name('requests.software_rd_hide');
 
     // --- 管理者専用機能 ---
     Route::prefix('admin')->name('admin.')->middleware('admin')->group(function () {
@@ -132,7 +137,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::get('software-management', [AdminSoftwareRequestController::class, 'index'])->name('software-management');
         
         // ソフトウェア配布・返却申請管理の履歴ページ
-        Route::get('software-management/history', [AdminSoftwareRequestController::class, 'history'] ?? [HistoryController::class, 'softwareManagementHistory'])->name('software-management.history');
+        Route::get('software-management/history', [HistoryController::class, 'softwareManagementHistory'])->name('software-management.history');
 
         Route::prefix('software-requests')->name('software-requests.')->group(function () {
             Route::get('/', [AdminSoftwareRequestController::class, 'index'])->name('index');
@@ -140,6 +145,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
             Route::get('/{request}/detail', [AdminSoftwareRequestController::class, 'detail'])->name('detail');
             Route::patch('/{request}/approve', [AdminSoftwareRequestController::class, 'approve'])->name('approve');
             Route::patch('/{request}/approve-return', [AdminSoftwareRequestController::class, 'approveReturn'])->name('approve-return');
+            Route::patch('/{request}/hide', [AdminSoftwareRequestController::class, 'hide'])->name('hide');
             Route::delete('/{request}', [AdminSoftwareRequestController::class, 'destroy'])->name('destroy');
         });
 
@@ -147,7 +153,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::prefix('software-rd-requests')->name('software-rd-requests.')->group(function () {
             Route::get('/', [AdminSoftwareRdRequestController::class, 'index'])->name('index');
             // ソフトウェア登録・滅却申請管理の履歴ページ
-            Route::get('/history', [AdminSoftwareRdRequestController::class, 'history'] ?? [HistoryController::class, 'softwareRdRequestsHistory'])->name('history');
+            Route::get('/history', [HistoryController::class, 'softwareRdRequestsHistory'])->name('history');
             Route::patch('/{request}/update-to-processing', [AdminSoftwareRdRequestController::class, 'updateToProcessing'])->name('update-to-processing');
             Route::get('/{request}/detail', [AdminSoftwareRdRequestController::class, 'detail'])->name('detail');
             Route::patch('/{request}/approve-register', [AdminSoftwareRdRequestController::class, 'approveRegister'])->name('approve-register');
@@ -186,8 +192,10 @@ Route::middleware(['auth', 'verified'])->group(function () {
         // 3-2. ネットワーク申請の管理者承認ページ関連グループ
         Route::prefix('network-requests')->name('network-requests.')->controller(NetworkApprovalController::class)->group(function () {
             Route::get('/', 'index')->name('index');
-            // ネットワーク申請承認一覧の履歴ページ
-            Route::get('/history', 'history')->name('history');
+            // ネットワーク申請承認一覧の履歴ページ（2パターンのエイリアスを追加してエラーを防止）
+            Route::get('/history', [HistoryController::class, 'networkApprovalHistory'])->name('history');
+            Route::get('/histories', [HistoryController::class, 'networkApprovalHistory'])->name('histories');
+            
             Route::patch('/{id}/process', 'updateToProcessing')->name('process');
             Route::patch('/{id}/ip-select', 'updateIpSelection')->name('ip-select');
             Route::patch('/{id}/complete', 'completeRegistration')->name('complete');
@@ -213,59 +221,59 @@ Route::middleware(['auth', 'verified'])->group(function () {
             // PC・スマートデバイス一覧（PcSmartdeviceDistributionController）
             Route::get('/pc-smartdevice', [PcSmartdeviceDistributionController::class, 'index'])->name('pc-smartdevice.index');
             
-            // PC／スマートデバイス配布・返却申請管理の履歴ページ
-            Route::get('/pc-smartdevice/history', [PcSmartdeviceDistributionController::class, 'history'] ?? [HistoryController::class, 'pcSmartdeviceHistory'])->name('pc-smartdevice.history');
+            // PC・スマートデバイスの個別編集画面（ルートを /pc-smartdevice/{id}/edit に変更）
+            Route::get('/pc-smartdevice/{id}/edit', [PcSmartdeviceDistributionController::class, 'edit'])->name('pc-smartdevice.edit');
+
+            // PC・スマートデバイス更新用のルート名（Ziggyエラー回避用）
+            Route::put('/pc-smartdevice/{assignment}', [PcSmartdeviceDistributionController::class, 'update'])->name('pc-smartdevice.update');
             
-            // 配布グループ内のエクスポート（元の定義）
+            // PC／スマートデバイス配布・返却申請管理の履歴ページ
+            Route::get('/pc-smartdevice/history', [HistoryController::class, 'pcSmartdeviceHistory'])->name('pc-smartdevice.history');
+            
+            // 配布グループ内のエクスポート
             Route::get('/pc-smartdevice/export', [HistoryController::class, 'exportPcSmartdeviceCsv'])->name('pc-smartdevice.export');
 
-            // サーバー・NW 配布・アサイン管理（ServerNwDistributionController）
+            // --- サーバー・NW 登録・撤去 RD管理（ServerRdController） ---
+            Route::get('/server-nw/detail-index', [ServerRdController::class, 'detailIndex'])->name('server-nw.detail-index');
+            Route::get('/server-nw/detail-index/history', [HistoryController::class, 'serverNwDetailHistory'])->name('detail-index.history');
+            Route::get('/server-nw/detail-index/{id}/edit', [ServerRdController::class, 'edit'])->name('server-nw.detail-index.edit');
+            Route::patch('/server-nw/detail-index/{id}', [ServerRdController::class, 'update'])->name('server-nw.detail-index.update');
+            Route::delete('/server-nw/detail-index/{id}', [ServerRdController::class, 'destroy'])->name('server-nw.detail-index.destroy');
+            Route::patch('/server-nw/{id}/register', [ServerRdController::class, 'register'])->name('server-nw.register');
+            Route::patch('/server-nw/{id}/complete-rd', [ServerRdController::class, 'complete'])->name('server-nw.complete-rd');
+            Route::patch('/server-nw/{id}/dispose-server', [ServerRdController::class, 'disposeServer'])->name('server-nw.dispose-server');
+
+            // --- サーバー・NW 配布・アサイン管理（ServerNwDistributionController） ---
             Route::get('/server-nw', [ServerNwDistributionController::class, 'index'])->name('server-nw.index');
-            
-            // サーバー／ネットワーク機器 設置・撤去申請管理の履歴ページ
             Route::get('/server-nw/history', [HistoryController::class, 'serverNwHistory'])->name('server-nw.history');
-            // サーバー／ネットワーク機器履歴のCSVエクスポート
             Route::get('/server-nw/export', [HistoryController::class, 'exportServerNwCsv'])->name('server-nw.export');
 
             Route::get('/server-nw/{id}/edit', [ServerNwDistributionController::class, 'editServerNw'])->name('server-nw.edit');
             Route::patch('/server-nw/{id}', [ServerNwDistributionController::class, 'updateServerNw'])->name('server-nw.update');
+            Route::delete('/server-nw/{id}', [ServerNwDistributionController::class, 'destroy'])->name('server-nw.destroy');
             
-            // ▼ 「対応中」クリック時の割り当て画面表示（GET）および実行（PATCH）ルート
             Route::get('/server-nw/{id}/assign', [ServerNwDistributionController::class, 'showAssignForm'])->name('server-nw.assign');
             Route::patch('/server-nw/{id}/assign', [ServerNwDistributionController::class, 'processAssignment'])->name('server-nw.process-assignment');
             
-            // 追加：フロントエンド（Index.jsxなど）が `route('admin.distributions.server-nw.process', ...)` を参照している場合の対策ルート
             Route::get('/server-nw/{id}/process', [ServerNwDistributionController::class, 'showAssignForm'])->name('server-nw.process');
 
             Route::patch('/server-nw/{id}/process-server-nw', [ServerNwDistributionController::class, 'processServerNw'])->name('server-nw.process-server-nw');
             
-            // フロントエンドから GET または PATCH のどちらで来ても両方受け付けられるよう両方のルートを定義
             Route::get('/server-nw/{id}/process-status', [ServerNwDistributionController::class, 'prepare'])->name('server-nw.process-status.get');
             Route::patch('/server-nw/{id}/process-status', [ServerNwDistributionController::class, 'prepare'])->name('server-nw.process-status');
             
-            Route::patch('/server-nw/{id}/complete-server-nw', [ServerNwDistributionController::class, 'completeServerNw'])->name('server-nw.complete'); 
-            
-            // サーバー・NW 登録・撤去 RD管理（ServerRdController）
-            Route::get('/server-nw/detail-index', [ServerRdController::class, 'detailIndex'])->name('server-nw.detail-index');
-            
-            // ▼ 追加：詳細一覧からの編集画面・更新処理ルート
-            Route::get('/server-nw/detail-index/{id}/edit', [ServerRdController::class, 'edit'])->name('server-nw.detail-index.edit');
-            Route::patch('/server-nw/detail-index/{id}', [ServerRdController::class, 'update'])->name('server-nw.detail-index.update');
+            // サーバー・NW 配布・アサイン管理側の完了処理
+            Route::patch('/server-nw/{id}/complete', [ServerNwDistributionController::class, 'completeServerNw'])->name('server-nw.complete'); 
 
-            // サーバー・ネットワーク機器 登録・滅却申請管理の履歴ページ
-            Route::get('/server-nw/detail-index/history', [ServerRdController::class, 'history'] ?? [HistoryController::class, 'serverNwDetailHistory'])->name('server-nw.detail-index.history');
-
-            // ライフサイクル関連（HardwareLifecycleController）
+            // ライフサイクル関連
             Route::patch('/server-nw/{id}/register-server', [HardwareLifecycleController::class, 'registerServer'])->name('server-nw.register');
-            Route::patch('/server-nw/{id}/dispose-server', [HardwareLifecycleController::class, 'disposeServer'])->name('server-nw.dispose');
             Route::patch('/server-nw/{id}/complete-removal', [HardwareLifecycleController::class, 'completeRemoval'])->name('server-nw.complete-removal');
             Route::patch('/server-nw/{id}/complete-disposal', [ServerNwDistributionController::class, 'completeDisposal'])->name('server-nw.complete-disposal');
 
-            // PC・スマートデバイス向けなどの個別アクション処理
-            Route::get('/{id}/prepare', [PcSmartdeviceDistributionController::class, 'prepare'])->name('prepare');
+            // --- PC・スマートデバイス向けなどの個別アクション処理 ---
             Route::patch('/{id}/complete', [PcSmartdeviceDistributionController::class, 'complete'])->name('complete');
             Route::patch('/{assignment}/status', [PcSmartdeviceDistributionController::class, 'updateStatus'])->name('updateStatus');
-            Route::put('/{assignment}', [PcSmartdeviceDistributionController::class, 'update'])->name('update');
+            
             Route::delete('/{assignment}', [PcSmartdeviceDistributionController::class, 'destroy'])->name('destroy');
 
             Route::patch('/{id}/approve', [PcSmartdeviceDistributionController::class, 'approveReturn'])->name('approve');
@@ -273,21 +281,30 @@ Route::middleware(['auth', 'verified'])->group(function () {
             Route::delete('/{id}/finalize', [PcSmartdeviceDistributionController::class, 'finalizeReturn'])->name('finalize');
         });
         
-        // --- フロントエンド（React側）のエクスポート・履歴ルート要求への対応 ---
+        // --- 各履歴画面のCSVエクスポート用ルート ---
+        Route::get('/histories/network/export', [HistoryController::class, 'exportNetworkApprovalCsv'])
+            ->name('histories.network.export');
+
+        Route::get('/histories/software/export', [HistoryController::class, 'exportSoftwareManagementCsv'])
+            ->name('histories.software.export');
+
+        Route::get('/histories/software-rd/export', [HistoryController::class, 'exportSoftwareRdRequestsCsv'])
+            ->name('histories.software-rd.export');
+
+        Route::get('/histories/server-nw-detail/export', [HistoryController::class, 'exportServerNwDetailCsv'])
+            ->name('histories.server-nw-detail.export');
+
         Route::get('/histories/pc-smartdevice/export', [HistoryController::class, 'exportPcSmartdeviceCsv'])
             ->name('histories.pc-smartdevice.export');
 
-        Route::get('/histories/pc-smartdevice', [HistoryController::class, 'pcSmartdeviceHistory'] ?? [PcSmartdeviceDistributionController::class, 'history'])->name('histories.pcSmartdevice');
+        Route::get('/histories/pc-smartdevice', [HistoryController::class, 'pcSmartdeviceHistory'])
+            ->name('histories.pcSmartdevice');
 
-        // React側が求めている `admin.histories.server-nw.export` を正確に生成するためのルート
         Route::get('/histories/server-nw/export', [HistoryController::class, 'exportServerNwCsv'])
             ->name('histories.server-nw.export');
 
-        // 必要に応じて履歴ページのエイリアスも追加
         Route::get('/histories/server-nw', [HistoryController::class, 'serverNwHistory'])
             ->name('histories.server-nw');
-
-        Route::get('distributions/server-nw/detail-index', [ServerRdController::class, 'detailIndex'])->name('distributions.server-nw.detail-index');
 
         // 6. 管理者サイドのハードウェア返却処理
         Route::get('/requests/return-create', [UserHardwareRequestController::class, 'returnCreate'])->name('requests.return_create');
