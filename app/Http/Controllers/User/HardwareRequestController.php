@@ -21,10 +21,35 @@ class HardwareRequestController extends Controller
             ->get()
             ->filter(function ($assignment) {
                 $data = $assignment->applicant_info ?? [];
+                
                 // 配列またはオブジェクトのどちらでも安全に取得できるようにする
                 $category = is_array($data) ? ($data['category'] ?? null) : ($data->category ?? null);
-                // サーバーやネットワーク以外（PC、スマートデバイス、または未分類）を表示対象にする
-                return !in_array($category, ['server', 'network']);
+                $category = strtolower(trim((string)$category));
+                
+                $assignmentCategory = strtolower(trim((string)($assignment->category ?? '')));
+                $reqType = strtolower(trim((string)($assignment->request_type ?? '')));
+
+                // ネットワークやサーバー関連のカテゴリ・申請種別を完全に除外する
+                $excludedCategories = ['server', 'network', 'firewall', 'router', 'switch', 'サーバー', 'ネットワーク'];
+                
+                if (in_array($category, $excludedCategories) || in_array($assignmentCategory, $excludedCategories)) {
+                    return false;
+                }
+
+                // リクエスト種別名やJSONデータ内に network / server が含まれる場合も除外
+                if (str_contains($reqType, 'network') || str_contains($reqType, 'server') || 
+                    str_contains($reqType, 'ネットワーク') || str_contains($reqType, 'サーバー')) {
+                    return false;
+                }
+
+                // applicant_info 全体を文字列化してチェック（予期せぬ混入を防ぐ）
+                $jsonInfo = strtolower(json_encode($data));
+                if (str_contains($jsonInfo, 'network') || str_contains($jsonInfo, 'server') ||
+                    str_contains($jsonInfo, 'ネットワーク') || str_contains($jsonInfo, 'サーバー')) {
+                    return false;
+                }
+
+                return true;
             });
 
         $formattedAssignments = $assignments->map(function ($assignment) {
