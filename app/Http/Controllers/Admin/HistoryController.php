@@ -205,11 +205,26 @@ class HistoryController extends Controller
                 
                 $requestType = $isRemoval ? 'サーバー／NW 撤去・返却申請' : 'サーバー／NW 設置申請';
 
+                $statusMap = [
+                    'pending'        => '申請受領待ち',
+                    'processing'     => '申請受領済み',
+                    'in_progress'    => '作業中',
+                    'approved'       => '承認済み',
+                    'completed'      => '完了',
+                    'closed'         => '完了',
+                    'returned'       => '返却済み',
+                    'rejected'       => '却下',
+                    'return_pending' => '返却申請中',
+                    'return_waiting' => '返却待ち',
+                ];
+                
+                $statusLabel = $statusMap[$assignment->status] ?? $assignment->status;
+
                 return [
                     'id' => $assignment->id,
                     'request_type' => $requestType,
-                    'status' => $assignment->status,
-                    'status_label' => $assignment->status,
+                    'status' => $statusLabel,
+                    'status_label' => $statusLabel,
                     'user' => $assignment->user,
                     'hardware' => $assignment->hardware,
                     'applicant_data' => $data,
@@ -221,6 +236,109 @@ class HistoryController extends Controller
         return Inertia::render('Admin/Histories/Histories-SV-NW-index', [
             'histories' => $histories,
             'title' => 'サーバー／ネットワーク機器 設置・撤去申請 履歴一覧',
+        ]);
+    }
+
+    /**
+     * サーバー／ネットワーク機器 設置・撤去申請履歴のCSVエクスポート
+     */
+    public function exportServerNwCsv(Request $request): StreamedResponse
+    {
+        $histories = HardwareAssignment::with(['hardware', 'user'])
+            ->latest()
+            ->get()
+            ->filter(function ($assignment) {
+                $data = $assignment->applicant_info ?? [];
+                $category = strtolower(trim($data['category'] ?? $assignment->category ?? ''));
+                $reqType = strtolower(trim($assignment->request_type ?? ''));
+                
+                return in_array($category, ['server', 'network', 'firewall']) 
+                    || str_contains($reqType, 'server')
+                    || str_contains($reqType, 'network')
+                    || str_contains($reqType, 'サーバー')
+                    || str_contains($reqType, 'ネットワーク');
+            });
+
+        $filename = 'server_nw_histories_' . date('Ymd_His') . '.csv';
+
+        return response()->streamDownload(function () use ($histories) {
+            $handle = fopen('php://output', 'w');
+            fwrite($handle, "\xEF\xBB\xBF");
+
+            fputcsv($handle, [
+                '申請ID',
+                '申請種別',
+                '社員番号',
+                '氏名',
+                '機器カテゴリ',
+                '管理番号',
+                '機器名',
+                '設置場所',
+                'ステータス',
+                '更新日時'
+            ]);
+
+            foreach ($histories as $assignment) {
+                $data = $assignment->applicant_info ?? [];
+                
+                $statusStr = (string)$assignment->status;
+                $reqTypeStr = (string)$assignment->request_type;
+                $appReqType = (string)($data['request_type'] ?? '');
+                $jsonInfo = json_encode($data);
+
+                $isRemoval = str_contains($statusStr, '撤去') 
+                    || str_contains($statusStr, '返却')
+                    || stripos($statusStr, 'return') !== false
+                    || stripos($statusStr, 'removal') !== false
+                    || str_contains($reqTypeStr, '撤去')
+                    || str_contains($reqTypeStr, '返却')
+                    || stripos($reqTypeStr, 'return') !== false
+                    || stripos($reqTypeStr, 'removal') !== false
+                    || str_contains($appReqType, '撤去')
+                    || str_contains($appReqType, '返却')
+                    || stripos($appReqType, 'return') !== false
+                    || stripos($appReqType, 'removal') !== false
+                    || !empty($data['is_removal'])
+                    || !empty($data['is_return'])
+                    || str_contains($jsonInfo, '撤去')
+                    || str_contains($jsonInfo, '返却')
+                    || stripos($jsonInfo, 'return') !== false
+                    || stripos($jsonInfo, 'removal') !== false;
+                
+                $requestType = $isRemoval ? 'サーバー／NW 撤去・返却申請' : 'サーバー／NW 設置申請';
+
+                $statusMap = [
+                    'pending'        => '申請受領待ち',
+                    'processing'     => '申請受領済み',
+                    'in_progress'    => '作業中',
+                    'approved'       => '承認済み',
+                    'completed'      => '完了',
+                    'closed'         => '完了',
+                    'returned'       => '返却済み',
+                    'rejected'       => '却下',
+                    'return_pending' => '返却申請中',
+                    'return_waiting' => '返却待ち',
+                ];
+                
+                $statusLabel = $statusMap[$assignment->status] ?? $assignment->status;
+
+                fputcsv($handle, [
+                    $assignment->id,
+                    $requestType,
+                    $assignment->user?->employee_number ?? $data['employee_number'] ?? '-',
+                    $assignment->user?->name ?? $data['user_name'] ?? '-',
+                    $data['category'] ?? $assignment->category ?? '-',
+                    $assignment->hardware?->management_number ?? $data['management_number'] ?? '-',
+                    $assignment->hardware?->product_name ?? $data['product_name'] ?? '-',
+                    $assignment->location ?? $data['location'] ?? '-',
+                    $statusLabel,
+                    $assignment->updated_at,
+                ]);
+            }
+
+            fclose($handle);
+        }, $filename, [
+            'Content-Type' => 'text/csv',
         ]);
     }
 
@@ -266,24 +384,21 @@ class HistoryController extends Controller
     public function softwareManagementHistory(Request $request)
     {
         $histories = SoftwareRequest::with(['software', 'user'])
-            // 'completed' や 'returned' などのステータスを確実に取得する
             ->whereIn('status', ['completed', 'returned', '完了', '返却済み', '承認済み'])
             ->latest()
             ->get()
             ->map(function ($softwareRequest) {
                 $statusRaw = $softwareRequest->status;
                 
-                // 返却か配布かに応じて、フロントエンドの statusMap に合わせたキーに変換する
                 if ($softwareRequest->type === 'return' || in_array($statusRaw, ['returned', '返却済み'])) {
                     $status = 'returned';
                 } else {
-                    // DBの 'completed' をフロント側の statusMap にある 'approved' に合わせる
                     $status = 'approved'; 
                 }
 
                 return [
                     'id' => $softwareRequest->id,
-                    'type' => $softwareRequest->type, // フロントエンドの filteredHistories で type === 'distribution' / 'return' 判定に使われているため必須
+                    'type' => $softwareRequest->type,
                     'request_type' => $softwareRequest->type === 'return' ? '返却申請' : '配布申請',
                     'status' => $status,
                     'user' => $softwareRequest->user,
@@ -341,6 +456,65 @@ class HistoryController extends Controller
     }
 
     /**
+     * 5-2. ソフトウェア登録・滅却申請管理履歴のCSVエクスポート
+     */
+    public function exportSoftwareRdRequestsCsv(Request $request): StreamedResponse
+    {
+        $rdRequests = SoftwareRdRequest::with(['software', 'user'])
+            ->whereIn('status', ['completed', '完了', '作業完了', '撤去完了', 'dispose_completed', 'approved', 'returned'])
+            ->latest()
+            ->get();
+
+        $filename = 'software_rd_requests_histories_' . date('Ymd_His') . '.csv';
+
+        return response()->streamDownload(function () use ($rdRequests) {
+            $handle = fopen('php://output', 'w');
+            fwrite($handle, "\xEF\xBB\xBF");
+
+            fputcsv($handle, [
+                '申請ID',
+                '申請種別',
+                '社員番号',
+                '氏名',
+                'メーカー',
+                'プロダクト名',
+                'バージョン',
+                '設置場所',
+                'ステータス',
+                '更新日時'
+            ]);
+
+            foreach ($rdRequests as $rdRequest) {
+                $statusRaw = trim((string)($rdRequest->status ?? ''));
+                $statusLabel = match ($statusRaw) {
+                    'completed', '完了', '作業完了' => '完了',
+                    '撤去完了', 'dispose_completed' => '撤去完了',
+                    'approved' => '承認済み・登録完了',
+                    'returned' => '滅却済み',
+                    default => $statusRaw ?: '完了',
+                };
+
+                fputcsv($handle, [
+                    $rdRequest->id,
+                    $rdRequest->request_type ?? 'ソフトウェア登録・滅却',
+                    $rdRequest->user?->employee_number ?? '-',
+                    $rdRequest->user?->name ?? '-',
+                    $rdRequest->manufacturer ?? $rdRequest->software?->maker ?? '-',
+                    $rdRequest->product_name ?? $rdRequest->software?->product_name ?? '-',
+                    $rdRequest->version ?? $rdRequest->software?->version ?? '-',
+                    $rdRequest->location ?? '-',
+                    $statusLabel,
+                    $rdRequest->updated_at,
+                ]);
+            }
+
+            fclose($handle);
+        }, $filename, [
+            'Content-Type' => 'text/csv',
+        ]);
+    }
+
+    /**
      * 6. ネットワーク申請管理の履歴
      */
     public function networkApprovalHistory(Request $request)
@@ -366,7 +540,6 @@ class HistoryController extends Controller
                 $statusStr = strtolower((string)$assignment->status);
                 $jsonInfo = strtolower(json_encode($data));
 
-                // 撤去・返却の判定
                 $isReturn = str_contains($reqTypeStr, 'return')
                     || str_contains($reqTypeStr, '撤去')
                     || str_contains($reqTypeStr, '返却')
@@ -382,10 +555,10 @@ class HistoryController extends Controller
 
                 $requestType = $isReturn ? 'ネットワーク 撤去申請 (network_return)' : 'ネットワーク 設置申請 (network)';
 
-                // ★ ステータスの日本語マッピング定義
                 $statusMap = [
                     'pending'        => '申請受領待ち',
                     'processing'     => '申請受領済み',
+                    'in_progress'    => '作業中',
                     'approved'       => '承認済み',
                     'completed'      => '完了',
                     'closed'         => '完了',
@@ -395,7 +568,6 @@ class HistoryController extends Controller
                     'return_waiting' => '返却待ち',
                 ];
                 
-                // マッピングに存在しない場合はそのまま、あるいは必要に応じて調整
                 $statusLabel = $statusMap[$assignment->status] ?? $assignment->status;
 
                 return [

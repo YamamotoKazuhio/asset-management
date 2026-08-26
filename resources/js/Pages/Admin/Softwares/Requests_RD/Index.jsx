@@ -98,9 +98,7 @@ export default function Index({ auth, registerRequests = [], disposeRequests = [
                                                 滅却を承認する
                                             </button>
                                         )}
-
                                         <Link href={route('admin.software-rd-requests.detail', item.id)} className="text-gray-600 hover:underline">詳細</Link>
-                                        <button onClick={() => { if(confirm('完了しますか？')) router.delete(route('admin.software-rd-requests.destroy', item.id)); }} className="text-red-600 hover:underline">完了</button>
                                     </td>
                                 </tr>
                             ))}

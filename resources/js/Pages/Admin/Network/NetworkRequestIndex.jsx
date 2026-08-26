@@ -12,7 +12,7 @@ export default function NetworkRequestIndex({ auth, networkRequests }) {
     const [assignedIp, setAssignedIp] = useState('');
     const [assignedTable, setAssignedTable] = useState('firewall');
 
-    // ステータスの日本語表示およびスタイル定義
+   // ステータスの日本語表示およびスタイル定義
     const getStatusInfo = (status) => {
         switch (status) {
             case 'pending':
@@ -21,10 +21,23 @@ export default function NetworkRequestIndex({ auth, networkRequests }) {
                 return { text: '申請受領待ち', className: 'bg-yellow-100 text-yellow-800' };
             case 'processing':
                 return { text: '対応中', className: 'bg-blue-100 text-blue-800' };
+            case 'in_progress': // 追加：作業中のマッピング
+                return { text: '作業中', className: 'bg-blue-100 text-blue-800' };
             case 'ip_selected':
                 return { text: 'IPアドレス選定済み', className: 'bg-indigo-100 text-indigo-800' };
+            case 'approved':
+                return { text: '承認済み', className: 'bg-blue-100 text-blue-800' };
             case 'completed':
+            case 'closed':
                 return { text: '完了', className: 'bg-green-100 text-green-800' };
+            case 'returned':
+                return { text: '返却済み', className: 'bg-gray-100 text-gray-800' };
+            case 'return_pending':
+                return { text: '返却申請中', className: 'bg-orange-100 text-orange-800' };
+            case 'return_waiting':
+                return { text: '返却待ち', className: 'bg-orange-100 text-orange-800' };
+            case 'rejected':
+                return { text: '却下', className: 'bg-red-100 text-red-800' };
             default:
                 return { text: status, className: 'bg-gray-100 text-gray-800' };
         }
