@@ -149,4 +149,94 @@ class NetworkDeviceController extends Controller
             'department'        => 'nullable|string',
         ]);
     }
+
+    /**
+     * IPアドレス管理台帳のCSVエクスポート（network, server, firewall共通）
+     */
+    public function export(Request $request, $category = null)
+    {
+        if (!$category || !isset($this->viewMap[$category])) {
+            abort(404);
+        }
+
+        $allIps = [];
+        $startLong = ip2long($this->ranges[$category]['min']);
+        $endLong = ip2long($this->ranges[$category]['max']);
+
+        for ($i = $startLong; $i <= $endLong; $i++) {
+            $ip = long2ip($i);
+            $allIps[$ip] = [
+                'ip_address' => $ip,
+                'category' => $category,
+                'is_registered' => false,
+                'management_number' => '-',
+                'product_name' => '-',
+                'location' => '-',
+                'employee_number' => '-',
+                'applicant_name' => '-',
+                'department' => '-',
+            ];
+        }
+
+        $registeredDevices = NetworkDevice::where('category', $category)->get();
+        
+        foreach ($registeredDevices as $device) {
+            if (isset($allIps[$device->ip_address])) {
+                $hardware = null;
+                if (!empty($device->management_number) && $device->management_number !== '-') {
+                    $hardware = Hardware::where('management_number', $device->management_number)->first();
+                }
+
+                $allIps[$device->ip_address] = [
+                    'id' => $device->id,
+                    'ip_address' => $device->ip_address,
+                    'category' => $device->category,
+                    'is_registered' => true,
+                    'management_number' => ($device->management_number && $device->management_number !== '-') ? $device->management_number : ($hardware?->management_number ?? '-'),
+                    'product_name' => ($device->product_name && $device->product_name !== '-') ? $device->product_name : ($hardware?->product_name ?? '-'),
+                    'location' => ($device->location && $device->location !== '-') ? $device->location : ($hardware?->location ?? '-'),
+                    'employee_number' => $device->employee_number ?? '-',
+                    'applicant_name' => $device->applicant_name ?? '-',
+                    'department' => $device->department ?? '-',
+                ];
+            }
+        }
+
+        $filename = "network_devices_{$category}_" . date('Ymd_His') . '.csv';
+
+        return response()->streamDownload(function () use ($allIps) {
+            $handle = fopen('php://output', 'w');
+            fwrite($handle, "\xEF\xBB\xBF"); // UTF-8 BOM（Excelでの文字化け防止）
+
+            fputcsv($handle, [
+                'IPアドレス',
+                'カテゴリ',
+                '登録状態',
+                '管理番号',
+                '機器名',
+                '設置場所',
+                '社員番号',
+                '利用者名',
+                '部署名'
+            ]);
+
+            foreach ($allIps as $item) {
+                fputcsv($handle, [
+                    $item['ip_address'],
+                    $item['category'],
+                    $item['is_registered'] ? '登録済み' : '未登録',
+                    $item['management_number'],
+                    $item['product_name'],
+                    $item['location'],
+                    $item['employee_number'],
+                    $item['applicant_name'],
+                    $item['department'],
+                ]);
+            }
+
+            fclose($handle);
+        }, $filename, [
+            'Content-Type' => 'text/csv',
+        ]);
+    }
 }

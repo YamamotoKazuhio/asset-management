@@ -343,7 +343,7 @@ class HistoryController extends Controller
     }
 
     /**
-     * 3. サーバー・ネットワーク機器 登録・滅却申請管理の履歴
+     * 3-1. サーバー・ネットワーク機器 登録・滅却申請管理の履歴
      */
     public function serverNwDetailHistory(Request $request)
     {
@@ -379,7 +379,62 @@ class HistoryController extends Controller
     }
 
     /**
-     * 4. ソフトウェア配布・返却申請管理の履歴
+     * 3-2. サーバー・ネットワーク機器 登録・滅却申請履歴のCSVエクスポート
+     */
+    public function exportServerNwDetailCsv(Request $request): StreamedResponse
+    {
+        $rdRequests = ServerRdRequest::with(['hardware', 'user'])
+            ->whereIn('status', ['completed', '完了', '作業完了', '撤去完了', 'dispose_completed'])
+            ->latest()
+            ->get();
+
+        $filename = 'server_nw_detail_histories_' . date('Ymd_His') . '.csv';
+
+        return response()->streamDownload(function () use ($rdRequests) {
+            $handle = fopen('php://output', 'w');
+            fwrite($handle, "\xEF\xBB\xBF"); // UTF-8 BOM
+
+            fputcsv($handle, [
+                '申請ID',
+                '申請種別',
+                '社員番号',
+                '氏名',
+                '管理番号',
+                '機器名',
+                '設置場所',
+                'ステータス',
+                '更新日時'
+            ]);
+
+            foreach ($rdRequests as $rdRequest) {
+                $statusRaw = trim((string)($rdRequest->status ?? ''));
+                $statusLabel = match ($statusRaw) {
+                    'completed', '完了', '作業完了' => '完了',
+                    '撤去完了', 'dispose_completed' => '撤去完了',
+                    default => $statusRaw ?: '完了',
+                };
+
+                fputcsv($handle, [
+                    $rdRequest->id,
+                    $rdRequest->request_type ?? '新設・変更',
+                    $rdRequest->user?->employee_number ?? '-',
+                    $rdRequest->user?->name ?? '-',
+                    $rdRequest->hardware?->management_number ?? '-',
+                    $rdRequest->hardware?->product_name ?? '-',
+                    $rdRequest->location ?? '-',
+                    $statusLabel,
+                    $rdRequest->updated_at,
+                ]);
+            }
+
+            fclose($handle);
+        }, $filename, [
+            'Content-Type' => 'text/csv',
+        ]);
+    }
+
+    /**
+     * 4-2. ソフトウェア配布・返却申請管理の履歴
      */
     public function softwareManagementHistory(Request $request)
     {
@@ -411,6 +466,62 @@ class HistoryController extends Controller
         return Inertia::render('Admin/Histories/Histories-Software-Index', [
             'histories' => $histories,
             'title' => 'ソフトウェア配布・返却申請管理 履歴一覧',
+        ]);
+    }
+
+    /**
+     * 4-2. ソフトウェア配布・返却申請管理履歴のCSVエクスポート
+     */
+    public function exportSoftwareManagementCsv(Request $request): StreamedResponse
+    {
+        $histories = SoftwareRequest::with(['software', 'user'])
+            ->whereIn('status', ['completed', 'returned', '完了', '返却済み', '承認済み'])
+            ->latest()
+            ->get();
+
+        $filename = 'software_management_histories_' . date('Ymd_His') . '.csv';
+
+        return response()->streamDownload(function () use ($histories) {
+            $handle = fopen('php://output', 'w');
+            fwrite($handle, "\xEF\xBB\xBF"); // UTF-8 BOM
+
+            fputcsv($handle, [
+                '申請ID',
+                '申請種別',
+                '社員番号',
+                '氏名',
+                'ソフトウェア名',
+                'ステータス',
+                '申請日時',
+                '更新日時'
+            ]);
+
+            foreach ($histories as $softwareRequest) {
+                $statusRaw = $softwareRequest->status;
+                
+                if ($softwareRequest->type === 'return' || in_array($statusRaw, ['returned', '返却済み'])) {
+                    $statusLabel = '返却済み';
+                    $requestType = '返却申請';
+                } else {
+                    $statusLabel = '承認済み（配布）';
+                    $requestType = '配布申請';
+                }
+
+                fputcsv($handle, [
+                    $softwareRequest->id,
+                    $requestType,
+                    $softwareRequest->user?->employee_number ?? '-',
+                    $softwareRequest->user?->name ?? '-',
+                    $softwareRequest->software?->product_name ?? '-',
+                    $statusLabel,
+                    $softwareRequest->created_at ? $softwareRequest->created_at->format('Y-m-d H:i:s') : '-',
+                    $softwareRequest->updated_at ? $softwareRequest->updated_at->format('Y-m-d H:i:s') : '-',
+                ]);
+            }
+
+            fclose($handle);
+        }, $filename, [
+            'Content-Type' => 'text/csv',
         ]);
     }
 
