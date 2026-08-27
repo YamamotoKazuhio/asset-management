@@ -27,6 +27,10 @@ export default function NetworkMenu({ auth, networkRequests }) {
         switch (status) {
             case 'pending':
                 return '申請受領待ち';
+            case 'approved':
+                return '承認済み';
+            case 'in_progress':
+                return '進行中';
             case 'processing':
                 return '処理中';
             case 'ip_selected':
