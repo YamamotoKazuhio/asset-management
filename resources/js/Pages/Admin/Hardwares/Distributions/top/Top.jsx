@@ -16,7 +16,7 @@ export default function Top({ auth }) {
                             管理者の管理項目へ戻る
                         </Link>
                     </div>
-                    <h1 className="text-2xl font-bold text-gray-800 mb-6">申請・配布管理メニュー</h1>
+                    <h1 className="text-2xl font-bold text-gray-800 mb-6">ハードウェア配布・返却申請管理</h1>
                     <div className="bg-white overflow-hidden shadow-sm sm:rounded-lg">
                         <div className="p-6 text-gray-900">
                             <div className="grid grid-cols-1 md:grid-cols-2 gap-6">

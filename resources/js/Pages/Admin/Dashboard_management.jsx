@@ -53,9 +53,9 @@ export default function DashboardManagement({ auth }) {
                             </Link>
                         </CategoryBox>
 
-                        <CategoryBox title="ネットワーク管理">
+                        <CategoryBox title="ネットワーク・IPアドレス管理">
                             <Link href={route('admin.network.index')} className="block bg-white p-4 rounded shadow hover:shadow-md transition border-l-4 border-teal-500">
-                                <span className="font-bold text-gray-700">ネットワーク管理台帳</span>
+                                <span className="font-bold text-gray-700">IPアドレス管理台帳</span>
                             </Link>
                             <Link href={route('admin.network-requests.index')} className="block bg-white p-4 rounded shadow hover:shadow-md transition border-l-4 border-teal-500">
                                 <span className="font-bold text-gray-700">ネットワーク申請管理</span>

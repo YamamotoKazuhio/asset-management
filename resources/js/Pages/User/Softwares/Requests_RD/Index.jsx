@@ -8,7 +8,7 @@ export default function SoftwareInstallationRemovalList({ auth, requests }) {
             <Head title="ソフトウェア 登録・滅却申請一覧" />
             <div className="py-12">
                 <div className="max-w-7xl mx-auto sm:px-6 lg:px-8">
-                    <h1 className="text-2xl font-bold mb-6">ソフトウェア 登録・滅却申請一覧</h1>
+                    <h1 className="text-2xl font-bold mb-6">ソフトウェア 登録・滅却申請</h1>
                     <div className="bg-white overflow-hidden shadow-sm sm:rounded-lg">
                         <div className="p-4 text-gray-600">
                             <div className="flex space-x-4 mb-6">

@@ -36,7 +36,7 @@ export default function Index({ auth, assignments = [] }) {
         <AuthenticatedLayout user={auth.user}>
             <Head title="PC-SmartDevice申請状況" />
             <div className="py-12 max-w-7xl mx-auto sm:px-6 lg:px-8">
-                <h1 className="text-2xl font-bold mb-6">PC／スマートデバイス配布・返却申請一覧</h1>
+                <h1 className="text-2xl font-bold mb-6">PC／スマートデバイス配布・返却申請</h1>
                 <div className="mb-8 flex items-center justify-between">
                     <Link href={route("requests.pc_sd_my_list")} className="text-indigo-600 hover:text-indigo-900 font-medium">
                         保有機器一覧へ

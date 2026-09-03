@@ -66,7 +66,7 @@ export default function NetworkMenu({ auth, networkRequests }) {
             user={auth.user}>
             <Head title="NW利用・返却申請" />   
             <div className="py-12 max-w-7xl mx-auto sm:px-6 lg:px-8">
-            <h1 className="text-2xl font-bold mb-6">ネットワーク利用・返却申請メニュー</h1>
+            <h1 className="text-2xl font-bold mb-6">ネットワーク利用・返却申請</h1>
             <div className="py-12">
                 <div className="max-w-7xl mx-auto sm:px-6 lg:px-8 space-y-6">
                     

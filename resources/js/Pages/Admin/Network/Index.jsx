@@ -11,7 +11,7 @@ export default function Index({ auth, currentCategory = null }) {
 
     return (
         <AuthenticatedLayout user={auth.user}>
-            <Head title="ネットワーク台帳" />
+            <Head title="IPアドレス管理台帳" />
             
             <div className="max-w-5xl mx-auto p-8">
                 {/* 戻るボタン */}
@@ -25,7 +25,7 @@ export default function Index({ auth, currentCategory = null }) {
                 </div>
 
                 <div className="mb-10">
-                    <h1 className="text-3xl font-extrabold text-gray-800">ネットワーク管理台帳</h1>
+                    <h1 className="text-3xl font-extrabold text-gray-800">IPアドレス管理台帳</h1>
                     <p className="text-gray-500 mt-2">管理対象の機器カテゴリを選択してください。</p>
                 </div>
 

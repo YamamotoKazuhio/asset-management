@@ -30,7 +30,7 @@ export default function Index({ auth, softwareRequests = [] }) {
         <AuthenticatedLayout user={auth.user}>
             <Head title="ソフトウェア申請一覧" />
             <div className="py-12 max-w-7xl mx-auto sm:px-6 lg:px-8">
-                <h1 className="text-2xl font-bold mb-6">ソフトウェア付与・返却申請一覧</h1>
+                <h1 className="text-2xl font-bold mb-6">ソフトウェア付与・返却申請</h1>
 
                 <div className="mb-8 flex items-center justify-between">
                     <Link href={route("my_softwares.index")} className="text-indigo-600 hover:text-indigo-900 font-medium">
